@@ -9,7 +9,9 @@
 ## Web Demo
 
 [演示网址](https://hzh1993.github.com/Visual-Recognition-Gomoku/webdemo/)
+
 [![Demo](webdemo/demo.png)](https://hzh1993.github.com/Visual-Recognition-Gomoku/webdemo/)
+
 点击显示/隐藏按钮, 可以切换显示
 
 segment.onnx 使用 yolo26n-seg.pt 微调后导出 训练集500张图片, 验证集300张图片 用来检测外边框和内边框, class: 0 外边框, class:1 内边框
