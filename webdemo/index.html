@@ -1,0 +1,3423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>五子棋AI</title>
+    <!-- <script src="https://cdn.tailwindcss.com"></script> -->
+    <link rel="stylesheet" href="./dist/output.css"> 
+    <link href="https://unpkg.com/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://unpkg.com/onnxruntime-web@1.27.0/dist/ort.min.js"></script>
+    <!-- <link href="./unpkg.com/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="./unpkg.com/onnxruntime-web@1.27.0/dist/ort.min.js"></script> -->
+    <style>
+    .takePhotoDiv { font-family: system-ui, -apple-system, "PingFang SC", sans-serif;
+            margin: 0; padding: 16px; display: flex; flex-direction: column;
+            gap: 12px; align-items: center; }
+    .takePhotoDiv video, .takePhotoDiv img { width: 100%; max-width: 480px; border-radius: 8px;
+                background: #000; display: block; }
+    .takePhotoDiv canvas { display: none; }
+    .takePhotoDiv .btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    .takePhotoDiv button { padding: 10px 18px; font-size: 15px; border-radius: 8px;
+            border: 1px solid #888; background: #eee; cursor: pointer; }
+    .takePhotoDiv button:disabled { opacity: .45; cursor: not-allowed; }
+    .takePhotoDiv .info { font-size: 13px; color: #666; text-align: center; }
+    .preview-box {
+        width: 320px; height: 320px;
+        background: #000;
+        border-radius: 8px;
+        overflow: hidden;
+    }
+    #preview {
+        width: 100%; height: 100%;
+        object-fit: contain;
+        display: block;
+        transition: opacity .2s;
+    }
+    .toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    background: #fff;
+    cursor: pointer;
+    font-size: 14px;
+    transition: background .2s, border-color .2s;
+    }
+    .toggle-btn:hover { background: #f5f5f5; }
+
+    .toggle-btn__icon {
+    display: inline-block;
+    transition: transform .25s ease;
+    }
+    /* 收起状态：箭头转 -90° */
+    .toggle-btn[aria-expanded="false"] .toggle-btn__icon {
+    transform: rotate(-90deg);
+    }
+    .board-wrapper {
+        position: relative;
+        aspect-ratio: 1 / 1;
+        border-radius: .125rem;
+        --tw-bg-opacity: 1;
+        background-color: rgb(221 187 142 / var(--tw-bg-opacity, 1));
+        --tw-shadow: 0 25px 50px -12px rgba(0, 0, 0, .25);
+        --tw-shadow-colored: 0 25px 50px -12px var(--tw-shadow-color);
+        box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
+        max-width: 90%!important;
+        flex: none;
+        margin: 0 auto;
+        --coord-side-label-left: -9px;
+        --coord-side-label-right: calc(100% + 9px);
+        --coord-bottom-label-top: calc(100% + 10px);
+    }
+    </style>
+    <script type="importmap">
+    {
+        "imports": {
+            "@ultralytics/yolo": "https://esm.sh/@ultralytics/yolo"
+        }
+    }
+    </script>
+</head>
+
+<body
+    class="bg-[#F4F1EA]  min-h-0  flex flex-col items-center safe-pad font-sans text-primary">
+    <main class="w-full max-w-[680px] lg:max-w-[760px] flex-1 min-h-0 flex flex-col items-center gap-2.5">
+        <div class="w-full shrink-0 flex flex-col gap-2.5">
+            <div class="compact-header flex items-center justify-between px-1">
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-serif font-bold tracking-tight"><span
+                            data-i18n="pageTitle">五子棋</span> <span class="text-secondary font-sans">AI</span>
+                        <button id="btnClear"
+                            class="bg-primary text-white text-[11px] px-2.5 py-1 rounded-lg hover:bg-secondary transition-colors shadow-sm whitespace-nowrap">清除全部缓存</button>
+                        </p>
+                    </h1>
+                    <p class="hidden sm:block text-[9px] uppercase tracking-[0.18em] opacity-50 text-line compact-hide">
+                        Professional ResNet Engine
+                </div>
+                <a href="https://github.com/hzh1993/Visual-Recognition-Gomoku/" target="_blank"
+                    class="flex items-center gap-2 bg-white/40 px-2.5 py-1.5 rounded-full border border-white/60 hover:bg-white/80 transition-all shadow-sm">
+                    <i class="fa fa-github text-base"></i>
+                    <span class="text-xs font-bold hidden sm:inline" data-i18n="aboutProject">关于本项目</span>
+                </a>
+            </div>
+
+            <button id="toggleAll" class="toggle-btn" aria-expanded="false">
+                <span class="toggle-btn__icon">▾</span>
+                <span class="toggle-btn__text">显示</span>
+            </button>
+            <div class="takePhotoDiv" style="display:none;">
+                <video id="video"  playsinline autoplay muted></video>
+                <div class="btns" >
+                    <button id="btnOpen" >打开摄像头</button>
+                    <button id="btnShot" disabled>拍照</button>
+                    <button id="btnClose" disabled>关闭摄像头</button>
+                    <button id="btnPaste" >粘贴图片</button>
+                    <button id="btnUploadImag" >上传图片</button>
+                    <button id="btnApplyImage" >应用到棋盘</button>
+                    <button id="btnClearImage" >清除图片</button>
+                </div>
+                <div class="preview-box">
+                   <img id="preview" alt="拍照结果"  style="display:none" />
+                </div>
+                <canvas id="testCanvas"></canvas>
+                <!-- <canvas id="canvas"></canvas>
+                <h3>Mask 结果</h3>
+                <canvas id="maskCanvas"></canvas>
+                <canvas id="contourCanvas"></canvas>
+
+                <canvas id="originalCanvas"></canvas>
+                <canvas id="resultCanvas"></canvas> -->
+
+
+                <!-- <div class="info" id="info">等待拍照…</div>
+                <canvas id="canvas"></canvas> -->
+
+                <script>
+                const video   = document.getElementById('video');
+                // const canvas  = document.getElementById('canvas');
+                const preview = document.getElementById('preview');
+                // const info    = document.getElementById('info');
+                const btnOpen = document.getElementById('btnOpen');
+                const btnShot = document.getElementById('btnShot');
+                const btnClose= document.getElementById('btnClose');
+                const btnPaste= document.getElementById('btnPaste');
+                const btnUploadImage= document.getElementById('btnUploadImag');
+                const btnClearImage = document.getElementById('btnClearImage');
+                const btnApplyImage = document.getElementById('btnApplyImage');
+                let stream = null;
+                let lastUrl = null;
+
+
+                document.getElementById('btnPaste').addEventListener('click', async () => {
+                    try {
+                        const items = await navigator.clipboard.read();   // 需要用户手势 + 权限
+                        for (const item of items) {
+                        const imageType = item.types.find(t => t.startsWith('image/'));
+                        if (!imageType) continue;
+
+                        const blob = await item.getType(imageType);
+                        const url = URL.createObjectURL(blob);
+                        preview.style.display = '';  
+                        preview.src = url;
+                        }
+                    } catch (err) {
+                        // 用户拒绝权限或剪贴板无图片
+                        console.error(err);
+                    }
+                });
+
+                btnUploadImage.addEventListener('click', () => {
+                    const input = document.createElement('input');
+                    input.type = 'file';
+                    input.accept = 'image/*';
+                    input.onchange = (event) => {
+                        const file = event.target.files[0];
+                        if (file) {
+                            const url = URL.createObjectURL(file);
+                            preview.style.display = '';  
+                            preview.src = url;
+                        }
+                    };
+                    input.click();
+                });
+
+                btnClearImage.addEventListener('click', () => {
+                    preview.style.display = 'none';
+                    preview.src = '';
+                });
+
+                btnApplyImage.addEventListener('click', async () => {
+                    if (preview.src || preview.style.display !== 'none') {
+                        // 将图片应用到棋盘上
+                        // alert('图片已应用到棋盘（示例）');
+                        boardSize = parseInt(document.getElementById('boardSize').value, 10) || 15;
+                        boardSquare = boardSize * boardSize;
+                        window.boardSize = boardSize
+
+                        // board = Array(boardSquare).fill(0)
+                        //1 black, 2 white
+                        board = await window.predict()
+                        if (board == null){
+                            return
+                        }
+                        // blackNum = board.reduce((sum, x) => sum + (x === 1 ? 1 : 0), 0);
+                        // whiteNum = board.reduce((sum, x) => sum + (x === 2 ? 1 : 0), 0);
+                        blackNum = 0;
+                        whiteNum = 0;
+                        for (let i = 0; i < board.length; i++){
+                            if (board[i] === 1) blackNum++
+                            if (board[i] === 2) whiteNum++
+                        }
+                        
+                        currentType = "black"
+                        if (whiteNum < blackNum) {
+                            currentType = "white"
+                            document.getElementById('aiFirst').checked = true
+                        } else {
+                            currentType = "black"
+                            document.getElementById('aiFirst').checked = false
+                        }
+                        reset(false); // 重置棋盘
+                        for (let i = 0; i < board.length; i++) {
+                            if (board[i] > 0){
+                                placePiece(i, board[i]);
+                            }
+                        }
+                        gameState.isAIMoving = false;
+                        document.getElementById('status').innerText = t('yourTurn');
+                        startClock('human');
+                        computeHints();
+
+                    } else {
+                        alert('请先拍照或上传图片');
+                    }
+                });
+
+
+                /* ============ 1. 打开摄像头 ============ */
+                async function openCamera() {
+                if (!navigator.mediaDevices?.getUserMedia) {
+                    alert('当前环境不支持 getUserMedia（必须 HTTPS 或 localhost）');
+                    return;
+                }
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({
+                    audio: false,
+                    video: {
+                        facingMode: { ideal: 'environment' }, // 手机优先用后置摄像头
+                        width:  { ideal: 1920 },
+                        height: { ideal: 1080 }
+                    }
+                    });
+                    video.srcObject = stream;
+                    await video.play();
+
+                    btnShot.disabled  = false;
+                    btnClose.disabled = false;
+                    btnOpen.disabled  = true;
+                } catch (err) {
+                    console.error(err);
+                    alert('打开摄像头失败：' + err.name + ' - ' + err.message);
+                }
+                }
+
+                /* ============ 2. 关闭摄像头（务必释放） ============ */
+                function closeCamera() {
+                stream?.getTracks().forEach(t => t.stop());
+                stream = null;
+                video.srcObject = null;
+                btnShot.disabled  = true;
+                btnClose.disabled = true;
+                btnOpen.disabled  = false;
+                }
+
+                /* ============ 3. 逐级减半缩放（高质量降采样） ============ */
+                function downscaleBySteps(src, sw, sh, tw, th) {
+                    let curW = sw, curH = sh, curSrc = src;
+
+                    const c1 = document.createElement('canvas');
+                    const c2 = document.createElement('canvas');
+                    let cur = c1;
+                    let ctx = c1.getContext('2d');
+
+                    // 每次缩小一半，避免一次大幅缩小产生锯齿/摩尔纹
+                    while (curW > tw * 2 && curH > th * 2) {
+                        const nw = Math.max(tw, Math.ceil(curW / 2));
+                        const nh = Math.max(th, Math.ceil(curH / 2));
+
+                        cur.width = nw; cur.height = nh;           // 赋值会自动清空画布
+                        ctx.imageSmoothingEnabled = true;
+                        ctx.imageSmoothingQuality = 'high';
+                        ctx.drawImage(curSrc, 0, 0, curW, curH, 0, 0, nw, nh);
+
+                        curSrc = cur; curW = nw; curH = nh;
+                        cur = (cur === c1) ? c2 : c1;              // 两个 canvas 交替，避免自己画自己
+                        ctx = cur.getContext('2d');
+                    }
+
+                    // 最后一步缩到目标尺寸
+                    cur.width = tw; cur.height = th;
+                    ctx.imageSmoothingEnabled = true;
+                    ctx.imageSmoothingQuality = 'high';
+                    ctx.drawImage(curSrc, 0, 0, curW, curH, 0, 0, tw, th);
+
+                    return cur;
+                }
+
+                /* ============ 4. 核心：抓帧 + 降分辨率 + 导出 ============ */
+                /**
+                 * @param {number} maxWidth  输出最大宽度（高度按比例）
+                 * @param {number} quality   JPEG 压缩质量 0~1
+                 * @param {string} mime      'image/jpeg' | 'image/webp' | 'image/png'
+                 * @returns {Promise<{blob:Blob, width:number, height:number, srcWidth:number, srcHeight:number, blobUrl:string}>}
+                 */
+                async function capture(maxWidth = 800, quality = 1.0, mime = 'image/jpeg') {
+                    const vw = video.videoWidth;
+                    const vh = video.videoHeight;
+                    if (!vw || !vh) throw new Error('视频尚未就绪');
+
+                    // 计算目标尺寸（只缩不放）
+                    const scale = Math.min(1, maxWidth / vw);
+                    const tw = Math.max(1, Math.round(vw * scale));
+                    const th = Math.max(1, Math.round(vh * scale));
+
+                    let out = null;
+
+                    // 方案 A：createImageBitmap 直接带缩放（质量/性能最好）
+                    if (typeof createImageBitmap === 'function') {
+                        try {
+                        const bmp = await createImageBitmap(video, {
+                            resizeWidth: tw,
+                            resizeHeight: th,
+                            resizeQuality: 'high'
+                        });
+                        out = document.createElement('canvas');
+                        out.width = tw; out.height = th;
+                        out.getContext('2d').drawImage(bmp, 0, 0);
+                        bmp.close?.();
+                        } catch (e) {
+                        out = null; // 不支持则走方案 B
+                        }
+                    }
+
+                    // 方案 B：逐级减半绘制
+                    if (!out) out = downscaleBySteps(video, vw, vh, tw, th);
+
+                    // 同步到页面上的 canvas（可选，用于展示/调试）
+                    // canvas.width = tw; canvas.height = th;
+                    // canvas.getContext('2d').drawImage(out, 0, 0);
+
+                    // 导出 Blob（比 toDataURL 更省内存，异步不阻塞）
+                    const blob = await new Promise(resolve => out.toBlob(resolve, mime, quality));
+                    if (!blob) throw new Error('图片导出失败');
+
+                    if (lastUrl) URL.revokeObjectURL(lastUrl);
+                    lastUrl = URL.createObjectURL(blob);
+
+                    return { blob, width: tw, height: th, srcWidth: vw, srcHeight: vh, blobUrl: lastUrl };
+                }
+
+                /* ============ 5. 按钮事件 ============ */
+                const MAX_WIDTH = 800;   // 输出最大宽度，按需调整
+                const QUALITY   = 1.0;   // JPEG 质量
+
+                btnOpen.addEventListener('click', openCamera);
+                btnClose.addEventListener('click', closeCamera);
+
+                btnShot.addEventListener('click', async () => {
+                    btnShot.disabled = true;
+                    try {
+                        const r = await capture(MAX_WIDTH, QUALITY, 'image/jpeg');
+                        preview.src = r.blobUrl;
+                        closeCamera(); // 拍照后关闭摄像头，释放资源
+                        // preview.style.display = 'none';   // 隐藏
+                        preview.style.display = '';       // 显示（恢复样式表原值）
+
+
+                        // info.textContent =
+                        // `原始 ${r.srcWidth}×${r.srcHeight} → 输出 ${r.width}×${r.height}，` +
+                        // `${(r.blob.size / 1024).toFixed(1)} KB`;
+
+                        // 需要上传时：
+                        // const fd = new FormData();
+                        // fd.append('file', r.blob, 'photo.jpg');
+                        // await fetch('/api/upload', { method: 'POST', body: fd });
+                    } catch (e) {
+                        console.error(e);
+                        // info.textContent = '拍照失败：' + e.message;
+                    } finally {
+                        btnShot.disabled = false;
+                    }
+                });
+
+                // 页面卸载时释放摄像头
+                window.addEventListener('pagehide', closeCamera);
+                </script>
+
+
+
+            </div>
+            <script>
+                const btn = document.getElementById('toggleAll');
+                // btn.setAttribute('aria-expanded', "false");
+
+                document.getElementById('toggleAll').addEventListener('click', () => {
+                    const box = document.querySelector('.takePhotoDiv');
+                    next = box.style.display === 'none'
+                    box.style.display = next ? 'flex' : 'none';
+                    btn.setAttribute('aria-expanded', String(next));
+                    btn.querySelector('.toggle-btn__text').textContent = next ? '隐藏' : '显示';
+                });
+
+            </script>
+
+
+
+
+
+
+
+
+            <div
+                class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-white/60 backdrop-blur-sm p-2 sm:p-2.5 rounded-xl shadow-sm border border-white/40">
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <div class="flex items-center gap-1.5">
+                        <div class="w-3.5 h-3.5 rounded-full piece-black shadow-sm"></div>
+                        <span id="labelP1" class="text-[11px] font-bold" data-i18n="playerBlack">玩家(黑)</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <div class="w-3.5 h-3.5 rounded-full piece-white shadow-sm"></div>
+                        <span id="labelP2" class="text-[11px] font-bold" data-i18n="aiWhite">AI(白)</span>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 justify-start sm:justify-end">
+                    <label class="flex items-center gap-1 i18n-wrap-label">
+                        <span class="text-[11px] font-medium" data-i18n="boardSize">棋盘大小</span>
+                        <select id="boardSize"
+                            class="bg-white/70 border border-gray-300 rounded-md text-[11px] px-1.5 py-1 focus:ring-secondary focus:border-secondary">
+                            <option value="5">5</option>
+                            <option value="6">6</option>
+                            <option value="7">7</option>
+                            <option value="8">8</option>
+                            <option value="9">9</option>
+                            <option value="10">10</option>
+                            <option value="11">11</option>
+                            <option value="12">12</option>
+                            <option value="13">13</option>
+                            <option value="14">14</option>
+                            <option value="15" selected>15</option>
+                        </select>
+                    </label>
+                    <label class="flex items-center cursor-pointer gap-1.5 i18n-wrap-label">
+                        <input type="checkbox" id="aiFirst"
+                            class="w-4 h-4 rounded border-gray-300 text-secondary focus:ring-secondary" checked>
+                        <span class="text-[11px] font-medium" data-i18n="aiFirst">AI先手</span>
+                    </label>
+                    <label class="flex items-center cursor-pointer gap-1.5 i18n-wrap-label">
+                        <input type="checkbox" id="hintEnabled"
+                            class="w-4 h-4 rounded border-gray-300 text-secondary focus:ring-secondary">
+                        <span class="text-[11px] font-medium" data-i18n="moveHints">落子提示</span>
+                    </label>
+                    <label class="flex items-center cursor-pointer gap-1.5 i18n-wrap-label">
+                        <input type="checkbox" id="moveOrder"
+                            class="w-4 h-4 rounded border-gray-300 text-secondary focus:ring-secondary" checked>
+                        <span class="text-[11px] font-medium" data-i18n="moveOrder">落子顺序</span>
+                    </label>
+                    <label class="flex items-center cursor-pointer gap-1.5 i18n-wrap-label"
+                        title="开启后 AI 每步使用 400 次蒙特卡洛树搜索（MCTS），棋力更强但思考更久" data-i18n-title="mctsTooltip">
+                        <input type="checkbox" id="mctsEnabled"
+                            class="w-4 h-4 rounded border-gray-300 text-secondary focus:ring-secondary">
+                        <span class="text-[11px] font-medium" data-i18n="mctsThinking">MCTS 思考</span>
+                    </label>
+                    <div class="h-3.5 w-px bg-gray-300 mx-0.5 hidden sm:block"></div>
+                    <button id="undo"
+                        class="i18n-action bg-amber-100 text-amber-800 border border-amber-500 text-[11px] px-2.5 py-1 rounded-lg hover:bg-amber-500 hover:text-white transition-colors shadow-sm whitespace-nowrap"
+                        data-i18n="undo">
+                        悔棋
+                    </button>
+                    <button id="restart"
+                        class="i18n-action bg-primary text-white text-[11px] px-2.5 py-1 rounded-lg hover:bg-secondary transition-colors shadow-sm whitespace-nowrap"
+                        data-i18n="resetGame">
+                        重置游戏
+                    </button>
+                </div>
+            </div>
+
+            <div
+                class="flex items-center justify-center gap-2 min-h-5 px-1 text-[11px] font-mono font-bold tracking-[0.08em] text-primary/60 select-none whitespace-nowrap">
+                <span id="status" class="font-sans text-center tracking-[0.12em] text-secondary uppercase animate-pulse"
+                    data-i18n="initializing">
+                    正在初始化引擎...
+                </span>
+                <span class="opacity-30">·</span>
+                <span id="clockAi" class="clock-chip clock-idle">AI 00:00</span>
+                <span class="opacity-30">·</span>
+                <span id="clockHuman" class="clock-chip clock-idle" data-i18n="playerClockInitial">玩家 00:00</span>
+            </div>
+        </div>
+
+        <div id="boardArea" class="w-full flex-1 min-h-0 flex items-center justify-center">
+            <div id="boardFrame" class="board-frame">
+                <div id="boardWrapper" class="board-wrapper">
+                    <div id="grid-bg" class="grid-container"></div>
+                    <div id="board" class="interaction-layer"></div>
+                    <div id="coordinates" class="coordinates-layer"></div>
+                </div>
+            </div>
+        </div>
+
+        <footer class="shrink-0 mt-0.5 text-[9px] text-gray-400 font-medium tracking-tighter opacity-60 compact-hide">
+            POWERED BY ONNX RUNTIME WEB &amp; TAILWIND CSS
+        </footer>
+    </main>
+
+    <div id="resultModal" class="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-6 hidden">
+        <div class="bg-white rounded-2xl p-8 max-w-xs w-full text-center shadow-2xl transform transition-all scale-110">
+            <div id="resultIcon" class="text-5xl mb-4">🏆</div>
+            <h3 id="resultTitle" class="text-2xl font-bold mb-2" data-i18n="resultWinTitle">恭喜获胜！</h3>
+            <p id="resultMsg" class="text-sm text-gray-500 mb-8" data-i18n="resultWinMsg">这场对弈非常精彩。</p>
+            <div class="flex flex-col gap-3">
+                <button id="btnPlayAgain"
+                    class="w-full bg-secondary text-white py-3 rounded-xl font-bold hover:brightness-110 transition-all shadow-lg"
+                    data-i18n="playAgain">再来一把</button>
+                <button id="btnCloseResult"
+                    class="w-full bg-gray-100 text-gray-600 py-3 rounded-xl font-bold hover:bg-gray-200 transition-all"
+                    data-i18n="close">关闭</button>
+
+                <a href="https://github.com/hzh1993/Visual-Recognition-Gomoku/" target="_blank"
+                    class="mt-2 text-[11px] text-gray-400 hover:text-secondary underline underline-offset-4">
+                    <i class="fa fa-code mr-1"></i><span data-i18n="viewSource">查看开源代码</span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div id="loading" class="fixed inset-0 bg-white/90 z-50 flex flex-col items-center justify-center">
+        <div class="w-12 h-12 border-4 border-secondary border-t-transparent rounded-full animate-spin"></div>
+        <p class="mt-4 text-sm font-bold tracking-widest text-primary/60" data-i18n="loadingEngine">AI引擎加载中...</p>
+        <p id="loadingDetail" class="mt-2 text-[11px] font-mono text-gray-400"></p>
+    </div>
+
+    <script>
+
+        // ---------- 轻量 i18n: 浏览器语言决定界面语言 ----------
+        const I18N = {
+            zh: {
+                documentTitle: "五子棋AI",
+                pageTitle: "五子棋",
+                aboutProject: "关于本项目",
+                playerBlack: "玩家(黑)",
+                aiWhite: "AI(白)",
+                aiBlack: "AI(黑)",
+                playerWhite: "玩家(白)",
+                boardSize: "棋盘大小",
+                aiFirst: "AI先手",
+                moveHints: "落子提示",
+                moveOrder: "落子顺序",
+                mctsThinking: "MCTS 思考",
+                mctsTooltip: "开启后 AI 每步使用 400 次蒙特卡洛树搜索（MCTS），棋力更强但思考更久",
+                undo: "悔棋",
+                resetGame: "重置游戏",
+                initializing: "正在初始化引擎...",
+                playerClockInitial: "玩家 00:00",
+                resultWinTitle: "恭喜获胜！",
+                resultWinMsg: "这场对弈非常精彩。",
+                playAgain: "再来一把",
+                close: "关闭",
+                viewSource: "查看开源代码",
+                loadingEngine: "AI引擎加载中...",
+                playerClock: "玩家",
+                aiThinking: "AI 正在思考...",
+                aiMctsThinking: "AI MCTS 思考中...",
+                yourTurn: "请落子...",
+                aiEngineError: "AI 引擎异常",
+                aiOpening: "AI 思考开局...",
+                blackFirst: "执黑先行",
+                youWin: "你赢了！",
+                aiWins: "AI 获胜",
+                draw: "平局",
+                humanWinTitle: "你太厉害了！",
+                aiWinTitle: "哈哈你输了！",
+                humanWinMsg: "在对阵AI中获得了胜利。",
+                aiWinMsg: "继续努力吧！",
+                drawTitle: "握手言和",
+                drawMsg: "双方棋力相当。",
+                mobileLoadFailed: "手机端加载失败",
+                engineLoadFailed: "引擎加载失败",
+                tryingBackend: "尝试后端 {ep} ({attempt}/{attempts})...",
+                loadTimeout: "加载超时(30s)，请检查网络或刷新重试",
+                allBackendsFailed: "所有推理后端均加载失败。最后错误: {error}",
+                suggestionAllBackends: "所有推理后端均不可用，请使用最新版 Chrome/Safari，并确认页面通过 http(s) 服务器访问（勿直接用 file:// 打开）。",
+                suggestionMemory: "当前手机内存不足，或因浏览器限制，请尝试关闭后台应用后刷新或更换浏览器。",
+                suggestionTimeout: "下载模型超时，请切换VPN重试。",
+                suggestionWasm: "浏览器版本过低，请使用最新版 Chrome 或 Firefox 打开。",
+                suggestionGeneric: "请复制下方错误信息反馈给开发者：",
+                noStack: "无堆栈信息",
+                mobileReloadSuggestion: "✅ 建议使用 Android Chrome 或 iOS Safari 最新版",
+                reload: "🔄 重新加载",
+                chromiumDirectOpenTitle: "如果你是通过双击 index.html 直接打开的：",
+                chromiumDirectOpenInstructions: "浏览器会禁止本地文件读取 AI 模型，请<b>完全退出 {browser}</b> 后，在终端/命令行运行以下命令启动：",
+                chromiumDirectOpenAlternative: "或者使用 VS Code <b>Live Server</b> 插件，或执行 <code class='text-gray-700'>python -m http.server</code> 启动本地服务器后访问。",
+                firefoxDirectOpenTitle: "如果你是通过双击 index.html 直接打开的：",
+                firefoxIntro: "Firefox 有一个隐藏的 <b>about:config</b> 配置项，专门用来解除 file:// 协议下的跨域限制，<b>这是 Firefox 比 Edge/Chrome 更友好的地方</b>：",
+                firefoxStep1: "在 Firefox 地址栏输入 <code class='bg-gray-100 px-1 rounded'>about:config</code> 并回车",
+                firefoxStep2: "点击 <b>“接受风险并继续”</b>（如果出现警告页面）",
+                firefoxStep3: "在搜索框输入 <code class='bg-gray-100 px-1 rounded'>privacy.file_unique_origin</code>",
+                firefoxStep4: "你会看到该值为 <b>true</b>（默认），<b>双击它，将其切换为 false</b>",
+                firefoxStep5: "关闭该标签页，<b>重启 Firefox</b>",
+                firefoxStep6: "再次双击你的 index.html，此时 fetch 本地 model_bs15_win5.onnx 将<b>不再报 CORS 错误</b>，模型可以正常加载",
+                firefoxWarning: "⚠️ <b>注意</b>：此设置会让本地 file:// 页面可以互相访问文件，有一定安全隐患（恶意本地 HTML 文件可读取你的本地文件）。建议调试完成后，<b>记得把该值改回 true</b>。",
+            },
+            en: {
+                documentTitle: "Gomoku AI",
+                pageTitle: "Gomoku",
+                aboutProject: "About this project",
+                playerBlack: "Player (Black)",
+                aiWhite: "AI (White)",
+                aiBlack: "AI (Black)",
+                playerWhite: "Player (White)",
+                boardSize: "Board Size",
+                aiFirst: "AI First",
+                moveHints: "Move Hints",
+                moveOrder: "Move Order",
+                mctsThinking: "MCTS Thinking",
+                mctsTooltip: "When enabled, the AI uses 400 Monte Carlo Tree Search (MCTS) simulations per move. Stronger play, but slower responses.",
+                undo: "Undo",
+                resetGame: "Reset Game",
+                initializing: "Initializing engine...",
+                playerClockInitial: "Player 00:00",
+                resultWinTitle: "You Win!",
+                resultWinMsg: "Great game!",
+                playAgain: "Play Again",
+                close: "Close",
+                viewSource: "View source code",
+                loadingEngine: "Loading AI engine...",
+                playerClock: "Player",
+                aiThinking: "AI is thinking...",
+                aiMctsThinking: "AI MCTS thinking...",
+                yourTurn: "Your turn...",
+                aiEngineError: "AI engine error",
+                aiOpening: "AI is opening...",
+                blackFirst: "Black moves first",
+                youWin: "You win!",
+                aiWins: "AI wins",
+                draw: "Draw",
+                humanWinTitle: "Excellent!",
+                aiWinTitle: "You lost!",
+                humanWinMsg: "You defeated the AI.",
+                aiWinMsg: "Keep practicing!",
+                drawTitle: "It's a draw",
+                drawMsg: "Both sides are evenly matched.",
+                mobileLoadFailed: "Mobile Load Failed",
+                engineLoadFailed: "Engine Load Failed",
+                tryingBackend: "Trying {ep} backend ({attempt}/{attempts})...",
+                loadTimeout: "Loading timed out after 30s. Check your connection or refresh to try again.",
+                allBackendsFailed: "All inference backends failed to load. Last error: {error}",
+                suggestionAllBackends: "No inference backend is available. Use the latest Chrome/Safari and make sure the page is served over http(s), not opened directly via file://.",
+                suggestionMemory: "The device may be low on memory or the browser may be limiting the model. Close background apps, then refresh or try another browser.",
+                suggestionTimeout: "The model download timed out. Check your VPN or network and try again.",
+                suggestionWasm: "Your browser version is too old. Open the page in the latest Chrome or Firefox.",
+                suggestionGeneric: "Copy the error information below and report it to the developer:",
+                noStack: "No stack trace available",
+                mobileReloadSuggestion: "✅ Use the latest Android Chrome or iOS Safari",
+                reload: "🔄 Reload",
+                chromiumDirectOpenTitle: "If you opened index.html by double-clicking it:",
+                chromiumDirectOpenInstructions: "The browser blocks local file access for AI models. Fully quit {browser}, then run this command in a terminal:",
+                chromiumDirectOpenAlternative: "Alternatively, use the VS Code <b>Live Server</b> extension, or run <code class='text-gray-700'>python -m http.server</code> to start a local server.",
+                firefoxDirectOpenTitle: "If you opened index.html by double-clicking it:",
+                firefoxIntro: "Firefox has a hidden <b>about:config</b> option that removes cross-origin restrictions for the file:// protocol. <b>This makes Firefox friendlier than Edge/Chrome for local files</b>:",
+                firefoxStep1: "Enter <code class='bg-gray-100 px-1 rounded'>about:config</code> in the Firefox address bar and press Enter",
+                firefoxStep2: "Click <b>“Accept the Risk and Continue”</b> if a warning page appears",
+                firefoxStep3: "Search for <code class='bg-gray-100 px-1 rounded'>privacy.file_unique_origin</code>",
+                firefoxStep4: "The value will be <b>true</b> by default. <b>Double-click it to switch it to false</b>",
+                firefoxStep5: "Close the tab and <b>restart Firefox</b>",
+                firefoxStep6: "Open your index.html again. Fetching the local model_bs15_win5.onnx file will <b>no longer trigger a CORS error</b>, and the model can load normally",
+                firefoxWarning: "⚠️ <b>Note</b>: This setting lets local file:// pages access each other's files and introduces a security risk (malicious local HTML files can read local files). After debugging, <b>remember to switch it back to true</b>.",
+            }
+        };
+
+        const browserLanguage = (navigator.language || navigator.userLanguage || '').toLowerCase();
+        const locale = browserLanguage.startsWith('zh') ? 'zh' : 'en';
+
+        function t(key, params) {
+            const values = params || {};
+            const template = (I18N[locale] && I18N[locale][key]) || (I18N.zh && I18N.zh[key]) || key;
+            return template.replace(/\{(\w+)\}/g, (match, name) =>
+                Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : match
+            );
+        }
+
+        function applyI18n() {
+            document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en';
+            document.title = t('documentTitle');
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                el.textContent = t(el.dataset.i18n);
+            });
+            document.querySelectorAll('[data-i18n-title]').forEach(el => {
+                el.title = t(el.dataset.i18nTitle);
+            });
+        }
+
+        applyI18n();
+
+        let boardSize = 15;
+        let boardSquare = boardSize * boardSize;
+        let aiTimer = null;   // AI 思考定时器 (悔棋/重置时取消)
+        let aiEpoch = 0;      // 悔棋/重置计数, 使进行中的 AI 推理失效
+
+        let gameState = {
+            board: Array(boardSquare).fill(0),
+            gameOver: false,
+            model: null,
+            isAIMoving: false,
+            lastMove: -1,
+            moveHistory: [],  // 落子历史 [{index, player}], 用于悔棋
+            humanPlayer: 1,    // 默认人类执黑(先手), AI执白(后手)
+            aiPlayer: 2
+        };
+
+        // ---------- 对局计时 (AI 思考 / 玩家思考, 只显示 分:秒) ----------
+        let clockInterval = null;
+        const clockState = { aiMs: 0, humanMs: 0, active: null };
+        const CLOCK_TICK_MS = 250;
+
+        function formatClock(ms) {
+            const totalSec = Math.floor(ms / 1000);
+            const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+            const ss = String(totalSec % 60).padStart(2, '0');
+            return `${mm}:${ss}`;
+        }
+
+        function renderClock() {
+            const aiEl = document.getElementById('clockAi');
+            const huEl = document.getElementById('clockHuman');
+            if (!aiEl || !huEl) return;
+            aiEl.textContent = `AI ${formatClock(clockState.aiMs)}`;
+            huEl.textContent = `${t('playerClock')} ${formatClock(clockState.humanMs)}`;
+            aiEl.classList.toggle('clock-active', clockState.active === 'ai');
+            aiEl.classList.toggle('clock-idle', clockState.active !== 'ai');
+            huEl.classList.toggle('clock-active', clockState.active === 'human');
+            huEl.classList.toggle('clock-idle', clockState.active !== 'human');
+        }
+
+        function stopClock() {
+            if (clockInterval) { clearInterval(clockInterval); clockInterval = null; }
+            clockState.active = null;
+        }
+
+        function startClock(side) {
+            stopClock();
+            clockState.active = side;
+            renderClock();
+            clockInterval = setInterval(() => {
+                if (clockState.active === 'ai') clockState.aiMs += CLOCK_TICK_MS;
+                else if (clockState.active === 'human') clockState.humanMs += CLOCK_TICK_MS;
+                renderClock();
+            }, CLOCK_TICK_MS);
+        }
+
+        function resetClocks() {
+            stopClock();
+            clockState.aiMs = 0;
+            clockState.humanMs = 0;
+            renderClock();
+        }
+
+        function drawGrid() {
+            const gridContainer = document.getElementById('grid-bg');
+            gridContainer.innerHTML = '';
+            const n = boardSize - 1;
+            // 让格子线网格与落子点网格(交互层)严格对齐: padding = 100 / (2 * boardSize) %
+            gridContainer.style.padding = `${100 / (2 * boardSize)}%`;
+            gridContainer.style.gridTemplateColumns = `repeat(${n}, 1fr)`;
+            gridContainer.style.gridTemplateRows = `repeat(${n}, 1fr)`;
+            for (let i = 0; i < n * n; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'grid-cell';
+                if ((i + 1) % n === 0) cell.classList.add('grid-cell-right');
+                if (i >= n * (n - 1)) cell.classList.add('grid-cell-bottom');
+                gridContainer.appendChild(cell);
+            }
+        }
+
+        function initInteractions() {
+            const board = document.getElementById('board');
+            board.innerHTML = '';
+            board.style.gridTemplateColumns = `repeat(${boardSize}, 1fr)`;
+            board.style.gridTemplateRows = `repeat(${boardSize}, 1fr)`;
+            let overlay = document.getElementById('hintOverlay');
+            if (!overlay) {
+                overlay = document.createElement('div');
+                overlay.id = 'hintOverlay';
+                overlay.className = 'hint-overlay';
+                board.appendChild(overlay);
+            }
+            overlay.style.gridTemplateColumns = `repeat(${boardSize}, 1fr)`;
+            overlay.style.gridTemplateRows = `repeat(${boardSize}, 1fr)`;
+            for (let i = 0; i < boardSquare; i++) {
+                const point = document.createElement('div');
+                point.className = 'intersect-point';
+                point.onclick = () => handleMove(i);
+                point.addEventListener('mouseover', () => showHoverCorners(i));
+                point.addEventListener('mouseout', clearHoverCorners);
+                board.appendChild(point);
+            }
+        }
+
+        // 棋盘坐标: 底下列字母 A..(按棋盘大小截取), 两侧行号 1..(1 在底部, 从下往上递增)
+        // 坐标中心与交叉线对齐, 但整体落在棋盘外留白中, 不会遮挡边线棋子和落子顺序
+        function drawCoordinates() {
+            const layer = document.getElementById('coordinates');
+            const wrapper = document.getElementById('boardWrapper');
+            if (!layer || !wrapper) return;
+            layer.innerHTML = '';
+            const B = boardSize;
+            const cell = wrapper.clientWidth / B;
+            if (!cell || !isFinite(cell)) return;
+            const fontPx = Math.max(9, Math.min(cell * 0.38, 18));
+
+            // 横向列: A 到 O (非 15 路棋盘按实际大小截取), 显示在棋盘下方
+            for (let c = 0; c < B; c++) {
+                const label = document.createElement('span');
+                label.className = 'coord-label coord-bottom';
+                label.textContent = String.fromCharCode(65 + c);
+                label.style.left = `${((c + 0.5) / B) * 100}%`;
+                label.style.fontSize = `${fontPx}px`;
+                layer.appendChild(label);
+            }
+
+            // 纵向行: 1 在最下方, B 在最上方, 左右两侧各一份
+            for (let r = 0; r < B; r++) {
+                for (const side of ['left', 'right']) {
+                    const label = document.createElement('span');
+                    label.className = `coord-label coord-${side}`;
+                    label.textContent = B - r;
+                    label.style.top = `${((r + 0.5) / B) * 100}%`;
+                    label.style.fontSize = `${fontPx}px`;
+                    layer.appendChild(label);
+                }
+            }
+        }
+
+        // 棋盘外层留白不计入落子区；按浏览器剩余高度选择棋盘边长。
+        function fitBoardToViewport() {
+            const area = document.getElementById('boardArea');
+            const frame = document.getElementById('boardFrame');
+            const wrapper = document.getElementById('boardWrapper');
+            if (!area || !frame || !wrapper) return;
+
+            const style = getComputedStyle(frame);
+            const horizontalPadding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+            const bottomPadding = parseFloat(style.paddingBottom) || 0;
+            const availableWidth = area.clientWidth - horizontalPadding;
+            const availableHeight = area.clientHeight - bottomPadding;
+            const size = Math.floor(Math.min(availableWidth, availableHeight, 720));
+            if (!isFinite(size) || size <= 0) return;
+
+            wrapper.style.width = `${size}px`;
+            wrapper.style.height = `${size}px`;
+        }
+
+        function showHoverCorners(index) {
+            clearHoverCorners();
+            if (gameState.gameOver || gameState.isAIMoving) return;
+            if (gameState.board[index] !== 0) return;
+
+            const point = document.getElementById('board').children[index + 1];
+            if (!point) return;
+            const corners = document.createElement('div');
+            corners.className = 'hover-corners';
+            corners.innerHTML =
+                '<span class="hover-corner hover-corner-tl"></span>' +
+                '<span class="hover-corner hover-corner-tr"></span>' +
+                '<span class="hover-corner hover-corner-bl"></span>' +
+                '<span class="hover-corner hover-corner-br"></span>';
+            point.appendChild(corners);
+        }
+
+        function clearHoverCorners() {
+            const el = document.querySelector('.hover-corners');
+            if (el) el.remove();
+        }
+
+        // 落子提示: 以玩家视角推理, policy logits 经 softmax 归一化后映射为浅绿~墨绿
+        let hintRunning = false;
+        function computeHints() {
+            if (!document.getElementById('hintEnabled').checked) return;
+            if (gameState.gameOver || gameState.isAIMoving) return;
+            if (!gameState.model) return;
+            if (hintRunning) return;
+
+            hintRunning = true;
+            (async () => {
+                const myEpoch = aiEpoch;
+                try {
+                    const input = new Float32Array(boardSquare * 2).fill(0);
+                    gameState.board.forEach((val, i) => {
+                        if (val === gameState.humanPlayer) input[i] = 1;
+                        if (val === gameState.aiPlayer) input[i + boardSquare] = 1;
+                    });
+                    const tensor = new ort.Tensor('float32', input, [1, 2, boardSize, boardSize]);
+                    const output = await gameState.model.run({ input: tensor });
+                    if (myEpoch !== aiEpoch || gameState.gameOver || gameState.isAIMoving) return;
+
+                    const logits = output.policy_logits.data;
+                    // 只对空位做 softmax, 保留 policy logits 的相对优势
+                    let maxLogit = -Infinity;
+                    for (let i = 0; i < boardSquare; i++) {
+                        if (gameState.board[i] === 0 && logits[i] > maxLogit) maxLogit = logits[i];
+                    }
+                    const probs = new Float32Array(boardSquare);
+                    if (maxLogit !== -Infinity) {
+                        let sum = 0;
+                        for (let i = 0; i < boardSquare; i++) {
+                            if (gameState.board[i] === 0) {
+                                probs[i] = Math.exp(logits[i] - maxLogit);
+                                sum += probs[i];
+                            }
+                        }
+                        for (let i = 0; i < boardSquare; i++) {
+                            probs[i] = sum > 0 ? probs[i] / sum : 0;
+                        }
+                    }
+                    renderHints(probs);
+                } catch (e) {
+                    console.error('落子提示推理失败:', e);
+                } finally {
+                    hintRunning = false;
+                }
+            })();
+        }
+
+        // 提示配色: 概率低淡黄绿 -> 概率高墨绿
+        const HINT_COLOR_LO = [240, 232, 140];   // 淡黄绿
+        const HINT_COLOR_HI = [20, 85, 40];      // 墨绿
+        function hintColor(v) {
+            const t = Math.max(0, Math.min(1, v));
+            const r = Math.round(HINT_COLOR_LO[0] + (HINT_COLOR_HI[0] - HINT_COLOR_LO[0]) * t);
+            const g = Math.round(HINT_COLOR_LO[1] + (HINT_COLOR_HI[1] - HINT_COLOR_LO[1]) * t);
+            const b = Math.round(HINT_COLOR_LO[2] + (HINT_COLOR_HI[2] - HINT_COLOR_LO[2]) * t);
+            return `rgb(${r}, ${g}, ${b})`;
+        }
+
+        function renderHints(probs) {
+            const overlay = document.getElementById('hintOverlay');
+            if (!overlay) return;
+            overlay.style.gridTemplateColumns = `repeat(${boardSize}, 1fr)`;
+            overlay.style.gridTemplateRows = `repeat(${boardSize}, 1fr)`;
+            overlay.innerHTML = '';
+            let maxProb = 0;
+            for (let i = 0; i < boardSquare; i++) {
+                if (probs[i] > maxProb) maxProb = probs[i];
+            }
+            if (maxProb <= 0) return;
+            for (let i = 0; i < boardSquare; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'hint-cell';
+                // 相对优势: 概率越接近最佳手越深, 低于 1.5% 的弱手不显示
+                const v = probs[i] / maxProb;
+                if (gameState.board[i] === 0 && v >= 0.015) {
+                    const square = document.createElement('div');
+                    square.className = 'hint-square';
+                    square.style.backgroundColor = hintColor(v);
+                    cell.appendChild(square);
+                }
+                overlay.appendChild(cell);
+            }
+            overlay.classList.add('show');
+        }
+
+        function clearHints() {
+            const overlay = document.getElementById('hintOverlay');
+            if (overlay) overlay.classList.remove('show');
+        }
+
+        function handleMove(index) {
+            if (gameState.gameOver || gameState.board[index] !== 0 || gameState.isAIMoving) return;
+
+            placePiece(index, gameState.humanPlayer);
+            clearHints();
+            if (checkGameOver(gameState.humanPlayer)) return;
+
+            gameState.isAIMoving = true;
+            document.getElementById('status').innerText = t('aiThinking');
+            startClock('ai');
+            aiTimer = setTimeout(aiLogic, 1);
+        }
+
+        function placePiece(index, player) {
+            gameState.board[index] = player;
+            gameState.lastMove = index;
+            gameState.moveHistory.push({ index, player });
+
+            const points = document.getElementById('board').children;
+            const piece = document.createElement('div');
+            piece.className = `piece ${player === 1 ? 'piece-black' : 'piece-white'}`;
+            points[index + 1].appendChild(piece);
+
+            markLastMove(index);
+            refreshMoveNumbers();
+
+            requestAnimationFrame(() => piece.classList.add('piece-visible'));
+        }
+
+        // 落子顺序: 在每个棋子上显示第几手 (1,2,3...), 黑子白字 / 白子黑字
+        // 字号按当前格子大小计算, 三位数也能完整落在棋子内
+        function refreshMoveNumbers() {
+            const checkbox = document.getElementById('moveOrder');
+            const show = checkbox && checkbox.checked;
+            const wrapper = document.getElementById('boardWrapper');
+            const points = document.getElementById('board').children;
+            const cell = wrapper ? wrapper.clientWidth / boardSize : 0;
+            for (let i = 0; i < boardSquare; i++) {
+                const point = points[i + 1];
+                if (!point) continue;
+                const old = point.querySelector('.move-number');
+                if (old) old.remove();
+                if (!show || gameState.board[i] === 0) continue;
+                const moveNo = gameState.moveHistory.findIndex(m => m.index === i) + 1;
+                if (moveNo <= 0) continue;
+                const piece = point.querySelector('.piece');
+                if (!piece) continue;
+                const digits = String(moveNo).length;
+                let fontPx = cell ? cell * (digits <= 1 ? 0.42 : digits === 2 ? 0.36 : 0.30) : 12;
+                fontPx = Math.max(8, Math.min(fontPx, 26));
+                const num = document.createElement('span');
+                num.className = `move-number ${gameState.board[i] === 1 ? 'on-black' : 'on-white'}`;
+                num.textContent = moveNo;
+                num.style.fontSize = `${fontPx}px`;
+                piece.appendChild(num);
+            }
+        }
+
+        function markLastMove(index) {
+            document.querySelectorAll('.last-move-cursor').forEach(el => el.remove());
+            if (index < 0) return;
+            const points = document.getElementById('board').children;
+            const marker = document.createElement('div');
+            marker.className = 'last-move-cursor';
+            points[index + 1].appendChild(marker);
+        }
+
+        // ---------- 战术层 (与 mcts.py 当前版本同步) ----------
+        // 硬强制走法 bestTacticalMove: 连五/堵五/活四双四/化解活四点/双活三堵三端
+        function boardNearCells(b, radius) {
+            if (radius === undefined) radius = 2;
+            const cells = new Set();
+            let any = false;
+            for (let i = 0; i < boardSquare; i++) {
+                if (b[i] === 0) continue;
+                any = true;
+                const r = Math.floor(i / boardSize), c = i % boardSize;
+                for (let dr = -radius; dr <= radius; dr++) {
+                    for (let dc = -radius; dc <= radius; dc++) {
+                        const nr = r + dr, nc = c + dc;
+                        if (nr >= 0 && nr < boardSize && nc >= 0 && nc < boardSize) {
+                            const j = nr * boardSize + nc;
+                            if (b[j] === 0) cells.add(j);
+                        }
+                    }
+                }
+            }
+            if (!any) {
+                const cx = Math.floor(boardSize / 2);
+                for (let dr = -1; dr <= 1; dr++)
+                    for (let dc = -1; dc <= 1; dc++) {
+                        const nr = cx + dr, nc = cx + dc;
+                        if (nr >= 0 && nr < boardSize && nc >= 0 && nc < boardSize)
+                            cells.add(nr * boardSize + nc);
+                    }
+            }
+            return [...cells];
+        }
+        function placeAt(b, cell, player) {
+            const nb = b.slice();
+            nb[cell] = player;
+            return nb;
+        }
+        function makesFiveAt(b, cell, player) {
+            const r = Math.floor(cell / boardSize), c = cell % boardSize;
+            const dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
+            for (const [dr, dc] of dirs) {
+                let cnt = 1;
+                for (let s = 1; ; s++) {
+                    const nr = r + dr * s, nc = c + dc * s;
+                    if (nr < 0 || nr >= boardSize || nc < 0 || nc >= boardSize ||
+                        b[nr * boardSize + nc] !== player) break;
+                    cnt++;
+                }
+                for (let s = 1; ; s++) {
+                    const nr = r - dr * s, nc = c - dc * s;
+                    if (nr < 0 || nr >= boardSize || nc < 0 || nc >= boardSize ||
+                        b[nr * boardSize + nc] !== player) break;
+                    cnt++;
+                }
+                if (cnt >= 5) return true;
+            }
+            return false;
+        }
+        // 线性方向计数: 落子 cell 后 player 的下一步胜点 (对应 _win_points_after_play)
+        function winPointsAfterMove(b, cell, player) {
+            const pts = new Set();
+            const r = Math.floor(cell / boardSize), c = cell % boardSize;
+            const dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
+            for (const [dr, dc] of dirs) {
+                let cnt = 1;
+                for (let s = 1; ; s++) {
+                    const nr = r + dr * s, nc = c + dc * s;
+                    if (nr < 0 || nr >= boardSize || nc < 0 || nc >= boardSize ||
+                        b[nr * boardSize + nc] !== player) break;
+                    cnt++;
+                }
+                for (let s = 1; ; s++) {
+                    const nr = r - dr * s, nc = c - dc * s;
+                    if (nr < 0 || nr >= boardSize || nc < 0 || nc >= boardSize ||
+                        b[nr * boardSize + nc] !== player) break;
+                    cnt++;
+                }
+                if (cnt < 4) continue;  // 不足四连, 两端无法一步成五
+                for (const s of [1, -1]) {
+                    let nr = r + s * dr, nc = c + s * dc;
+                    while (nr >= 0 && nr < boardSize && nc >= 0 && nc < boardSize &&
+                        b[nr * boardSize + nc] === player) {
+                        nr += s * dr;
+                        nc += s * dc;
+                    }
+                    if (nr >= 0 && nr < boardSize && nc >= 0 && nc < boardSize &&
+                        b[nr * boardSize + nc] === 0) {
+                        pts.add(nr * boardSize + nc);
+                    }
+                }
+            }
+            return [...pts];
+        }
+        // 单方向: 落子 cell 后 player 在该方向上的下一步胜点 (对应
+        // _win_points_after_play_dir, 用于双威胁检测)
+        function winPointsAfterMoveDir(b, cell, player, dr, dc) {
+            const pts = [];
+            const r = Math.floor(cell / boardSize), c = cell % boardSize;
+            let cnt = 1;
+            for (const s of [1, -1]) {
+                let nr = r + s * dr, nc = c + s * dc;
+                while (nr >= 0 && nr < boardSize && nc >= 0 && nc < boardSize &&
+                    b[nr * boardSize + nc] === player) {
+                    cnt++;
+                    nr += s * dr;
+                    nc += s * dc;
+                }
+            }
+            if (cnt < 4) return pts;
+            for (const s of [1, -1]) {
+                let nr = r + s * dr, nc = c + s * dc;
+                while (nr >= 0 && nr < boardSize && nc >= 0 && nc < boardSize &&
+                    b[nr * boardSize + nc] === player) {
+                    nr += s * dr;
+                    nc += s * dc;
+                }
+                if (nr >= 0 && nr < boardSize && nc >= 0 && nc < boardSize &&
+                    b[nr * boardSize + nc] === 0) pts.push(nr * boardSize + nc);
+            }
+            return pts;
+        }
+        // 双威胁点: 一手形成 ≥2 条线的强制威胁 (双活三 / 活三+冲四 / 双四),
+        // 对应 Python 的 _find_double_threat_cells。活三线口径与 liveThreeLines
+        // 一致 (简单 3 连两端空), 跳活三组合暂不覆盖。
+        function doubleThreatCells(b, player, cells) {
+            const res = [];
+            const dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
+            for (const i of cells) {
+                if (b[i] !== 0) continue;
+                const r = Math.floor(i / boardSize), c = i % boardSize;
+                const nb = placeAt(b, i, player);
+                if (makesFiveAt(nb, i, player)) continue;  // 直接连五不算双威胁
+                let threats = 0;
+                for (const [dr, dc] of dirs) {
+                    let cnt = 1;
+                    for (const s of [1, -1]) {
+                        let nr = r + s * dr, nc = c + s * dc;
+                        while (nr >= 0 && nr < boardSize && nc >= 0 && nc < boardSize &&
+                            nb[nr * boardSize + nc] === player) {
+                            cnt++;
+                            nr += s * dr;
+                            nc += s * dc;
+                        }
+                    }
+                    if (cnt >= 4 &&
+                        winPointsAfterMoveDir(nb, i, player, dr, dc).length > 0) {
+                        threats++;
+                        if (threats >= 2) break;
+                    }
+                }
+                if (threats < 2) {
+                    for (const ln of liveThreeLines(nb, player)) {
+                        const e1r = Math.floor(ln.e1 / boardSize), e1c = ln.e1 % boardSize;
+                        const e2r = Math.floor(ln.e2 / boardSize), e2c = ln.e2 % boardSize;
+                        const edx = e2r - e1r, edy = e2c - e1c;
+                        if (!((Math.abs(edx) === 4 && Math.abs(edy) === 0) ||
+                            (Math.abs(edx) === 0 && Math.abs(edy) === 4) ||
+                            (Math.abs(edx) === 4 && Math.abs(edy) === 4))) continue;
+                        const sx = Math.trunc(edx / 4), sy = Math.trunc(edy / 4);
+                        let hit = false;
+                        for (let k = 1; k <= 3; k++) {
+                            if (e1r + k * sx === r && e1c + k * sy === c) {
+                                hit = true;
+                                break;
+                            }
+                        }
+                        if (hit) {
+                            threats++;
+                            if (threats >= 2) break;
+                        }
+                    }
+                }
+                if (threats >= 2) res.push(i);
+            }
+            return res;
+        }
+        // player 一步即可连五的空位
+        function winPoints(b, player, cells) {
+            const pts = [];
+            for (const i of cells) {
+                if (b[i] !== 0) continue;
+                const nb = placeAt(b, i, player);
+                if (makesFiveAt(nb, i, player)) pts.push(i);
+            }
+            return pts;
+        }
+        // player 落子后能形成 ≥2 个下一步胜点 (活四/双四) 的空位;
+        // 用 winPointsAfterMove 线性计数, 替代原来的 O(候选²) 双重模拟 (与 Python 对齐)
+        function forkCells(b, player, cells) {
+            const res = [];
+            for (const i of cells) {
+                if (b[i] !== 0) continue;
+                const nb = placeAt(b, i, player);
+                if (makesFiveAt(nb, i, player)) continue;  // 一步胜不是双威胁
+                if (winPointsAfterMove(nb, i, player).length >= 2) res.push(i);
+            }
+            return res;
+        }
+        function countStones(b, player) {
+            let n = 0;
+            for (let i = 0; i < boardSquare; i++) if (b[i] === player) n++;
+            return n;
+        }
+        // 软战术先验 {动作: 等级}, 与 Python _tactical_prior 一致:
+        //   10 = 自己能连五 / 对手立即连五 (必走/必堵)
+        //    8 = 自己能形成活四/双四 / 对手活三跳三 (化解其活四点)
+        // 按子数快速跳过, 活四点分析只用半径 1 候选
+        function tacticalPrior(b, ai, includeDoubleThreat = true) {
+            const hu = 3 - ai;
+            const prior = {};
+            const aiCount = countStones(b, ai);
+            const huCount = countStones(b, hu);
+            if (aiCount >= 4) {
+                const near1 = boardNearCells(b, 1);
+                for (const a of winPoints(b, ai, near1)) prior[a] = 10;
+            }
+            if (huCount >= 4) {
+                const near1 = boardNearCells(b, 1);
+                for (const a of winPoints(b, hu, near1)) prior[a] = 10;
+            }
+            if (aiCount >= 3) {
+                const near1 = boardNearCells(b, 1);
+                for (const a of forkCells(b, ai, near1)) {
+                    if ((prior[a] || 0) < 8) prior[a] = 8;
+                }
+            }
+            if (huCount >= 3) {
+                const near1 = boardNearCells(b, 1);
+                for (const a of forkCells(b, hu, near1)) {
+                    if ((prior[a] || 0) < 8) prior[a] = 8;
+                }
+            }
+            // 双威胁检测较贵, 只在根节点启用 (树内叶子盘面多, 跳过)
+            if (includeDoubleThreat) {
+                if (aiCount >= 3) {
+                    const near1 = boardNearCells(b, 1);
+                    for (const a of doubleThreatCells(b, ai, near1)) {
+                        if ((prior[a] || 0) < 8) prior[a] = 8;
+                    }
+                }
+                if (huCount >= 3) {
+                    const near1 = boardNearCells(b, 1);
+                    for (const a of doubleThreatCells(b, hu, near1)) {
+                        if ((prior[a] || 0) < 8) prior[a] = 8;
+                    }
+                }
+            }
+            return prior;
+        }
+        // 恰好 3 连且两端为空的活三线段
+        function liveThreeLines(b, player) {
+            const lines = [];
+            const dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
+            for (let i = 0; i < boardSquare; i++) {
+                if (b[i] !== player) continue;
+                const r = Math.floor(i / boardSize), c = i % boardSize;
+                for (const [dr, dc] of dirs) {
+                    const br = r - dr, bc = c - dc;
+                    if (br >= 0 && br < boardSize && bc >= 0 && bc < boardSize &&
+                        b[br * boardSize + bc] === player) continue;  // 非连续段起点
+                    let ok = true;
+                    const pts = [];
+                    for (let k = 0; k < 3; k++) {
+                        const nr = r + dr * k, nc = c + dc * k;
+                        if (nr < 0 || nr >= boardSize || nc < 0 || nc >= boardSize) {
+                            ok = false;
+                            break;
+                        }
+                        pts.push(nr * boardSize + nc);
+                    }
+                    if (!ok) continue;
+                    if (b[pts[0]] !== player || b[pts[1]] !== player ||
+                        b[pts[2]] !== player) continue;
+                    const e1r = r - dr, e1c = c - dc;
+                    const e2r = r + 3 * dr, e2c = c + 3 * dc;
+                    if (e2r >= 0 && e2r < boardSize && e2c >= 0 && e2c < boardSize &&
+                        b[e2r * boardSize + e2c] === player) continue;  // 多于 3 连
+                    if (e1r < 0 || e1r >= boardSize || e1c < 0 || e1c >= boardSize) continue;
+                    if (e2r < 0 || e2r >= boardSize || e2c < 0 || e2c >= boardSize) continue;
+                    if (b[e1r * boardSize + e1c] !== 0 ||
+                        b[e2r * boardSize + e2c] !== 0) continue;
+                    lines.push({ e1: e1r * boardSize + e1c, e2: e2r * boardSize + e2c });
+                }
+            }
+            return lines;
+        }
+        function compareKeys(a, b) {
+            for (let i = 0; i < a.length; i++) {
+                if (a[i] !== b[i]) return a[i] - b[i];
+            }
+            return 0;
+        }
+        // 返回 {action, reason} 或 null (交给神经网络)
+        function bestTacticalMove(b, ai) {
+            const hu = 3 - ai;
+            const near = boardNearCells(b);
+            if (near.length === 0) return null;
+            const aiCount = countStones(b, ai);
+            const huCount = countStones(b, hu);
+
+            // 1. 自己能连五
+            const aiWins = aiCount >= 4 ? winPoints(b, ai, near) : [];
+            if (aiWins.length) return { action: aiWins[0], reason: 'win' };
+
+            // 2. 对手能连五 → 必须堵 (优先化解活四/自带反击)
+            const huWins = huCount >= 4 ? winPoints(b, hu, near) : [];
+            if (huWins.length) {
+                let best = null, bestKey = null;
+                const cands = [...huWins, ...near.filter(c => !huWins.includes(c))];
+                for (const m of cands) {
+                    const nb = placeAt(b, m, ai);
+                    if (winPoints(nb, hu, near).length > 0) continue;  // 未堵住所有胜点
+                    const key = [0, -forkCells(nb, hu, near).length,
+                        forkCells(nb, ai, near).length + winPoints(nb, ai, near).length];
+                    if (bestKey === null || compareKeys(key, bestKey) > 0) {
+                        bestKey = key;
+                        best = m;
+                    }
+                }
+                if (best !== null) return { action: best, reason: 'block_win' };
+                return { action: huWins[0], reason: 'block_win_lost' };  // 活四/双四堵不住
+            }
+
+            // 3. 自己能形成活四/双四 (必胜手)
+            const aiForks = aiCount >= 3 ? forkCells(b, ai, near) : [];
+            if (aiForks.length) {
+                let best = aiForks[0], bestKey = null;
+                for (const m of aiForks) {
+                    const nb = placeAt(b, m, ai);
+                    const key = [-forkCells(nb, hu, near).length,
+                    forkCells(nb, ai, near).length];
+                    if (bestKey === null || compareKeys(key, bestKey) > 0) {
+                        bestKey = key;
+                        best = m;
+                    }
+                }
+                return { action: best, reason: 'own_fork' };
+            }
+
+            // 4. 对手活三/跳三 → 化解其活四点
+            const huForks = huCount >= 3 ? forkCells(b, hu, near) : [];
+            if (huForks.length) {
+                let best = null, bestKey = null;
+                const cands = [...huForks, ...near.filter(c => !huForks.includes(c))];
+                for (const m of cands) {
+                    const nb = placeAt(b, m, ai);
+                    if (winPoints(nb, hu, near).length > 0) continue;  // 未堵现有冲四
+                    const left = forkCells(nb, hu, near).length;
+                    const key = [left === 0 ? 1 : 0, -left,
+                    forkCells(nb, ai, near).length + winPoints(nb, ai, near).length];
+                    if (bestKey === null || compareKeys(key, bestKey) > 0) {
+                        bestKey = key;
+                        best = m;
+                    }
+                }
+                if (best !== null) return { action: best, reason: 'block_fork' };
+            }
+
+            // 5. 对手 ≥2 个活三 → 堵住最多活三端
+            const huThrees = huCount >= 3 ? liveThreeLines(b, hu) : [];
+            if (huThrees.length >= 2) {
+                const ends = {};
+                for (const ln of huThrees) {
+                    ends[ln.e1] = (ends[ln.e1] || 0) + 1;
+                    ends[ln.e2] = (ends[ln.e2] || 0) + 1;
+                }
+                let best = null, bestKey = null;
+                const cands = [...new Set([...near, ...Object.keys(ends).map(Number)])];
+                for (const m of cands) {
+                    const covered = ends[m] || 0;
+                    if (covered === 0) continue;
+                    const nb = placeAt(b, m, ai);
+                    const key = [covered,
+                        forkCells(nb, ai, near).length + winPoints(nb, ai, near).length];
+                    if (bestKey === null || compareKeys(key, bestKey) > 0) {
+                        bestKey = key;
+                        best = m;
+                    }
+                }
+                if (best !== null) return { action: best, reason: 'block_live3' };
+            }
+
+            return null;
+        }
+
+        // ---------- MCTS 搜索 (与 mcts.py 的 MCTS 类对齐) ----------
+        const MCTS_SIMULATIONS = 400;           // 勾选 MCTS 思考后每步模拟次数
+        const MCTS_SKIP_MOVES = 2;              // 前 N 手不走 MCTS (第 1 手天元 + 前几手快速开局)
+        const MCTS_C_PUCT = 1.5;                // PUCT 探索常数 (与训练一致)
+        const MCTS_CANDIDATE_RADIUS = 2;        // 只搜已有棋子周围 2 格内的候选点
+        const MCTS_EARLY_STOP_THRESHOLD = 0.95; // 某手访问占比超过阈值时提前终止
+        const MCTS_EARLY_STOP_MIN_SIMS = 50;
+
+        class MctsNode {
+            constructor(prior, parent = null, action = -1) {
+                this.parent = parent;
+                this.action = action;      // 到达此节点的动作
+                this.children = new Map(); // action -> MctsNode
+                this.N = 0;                // 访问次数
+                this.W = 0;                // 累计价值
+                this.Q = 0;                // 平均价值 = W / N
+                this.P = prior;            // 先验概率 (来自策略网络)
+                this.isExpanded = false;
+                this.currentPlayer = 1;    // 此节点的当前玩家
+            }
+
+            // PUCT 选择: 选 UCB 最高的子节点 (Q 取反, 因子节点是对手走的)
+            selectChildPuct(cPuct) {
+                let bestChild = null;
+                let bestScore = -Infinity;
+                const sqrtParentN = Math.sqrt(this.N + 1);
+                for (const child of this.children.values()) {
+                    const qValue = -child.Q;
+                    const uValue = cPuct * child.P * sqrtParentN / (1 + child.N);
+                    const score = qValue + uValue;
+                    if (score > bestScore) { bestScore = score; bestChild = child; }
+                }
+                return bestChild;
+            }
+
+            // 扩展节点: 对合法动作的 logits 做 softmax 生成子节点先验
+            expand(policyLogits, validActions, currentPlayer) {
+                this.currentPlayer = currentPlayer;
+                this.isExpanded = true;
+                let maxLogit = -Infinity;
+                for (const a of validActions) {
+                    if (policyLogits[a] > maxLogit) maxLogit = policyLogits[a];
+                }
+                const exps = [];
+                let sum = 0;
+                for (const a of validActions) {
+                    const e = Math.exp(policyLogits[a] - maxLogit);
+                    exps.push(e);
+                    sum += e;
+                }
+                for (let i = 0; i < validActions.length; i++) {
+                    const a = validActions[i];
+                    this.children.set(a, new MctsNode(exps[i] / sum, this, a));
+                }
+            }
+
+            // 价值回传: 每层交替视角 (当前玩家价值对父节点为对手价值)
+            backup(value) {
+                let node = this;
+                while (node) {
+                    node.N += 1;
+                    node.W += value;
+                    node.Q = node.W / node.N;
+                    value = -value;
+                    node = node.parent;
+                }
+            }
+        }
+
+        // 合法动作: 已有棋子周围 radius 格内空点 + 双方一步连五点 (对应 get_candidate_mask)
+        function mctsValidActions(b) {
+            const set = new Set(boardNearCells(b, MCTS_CANDIDATE_RADIUS));
+            const empties = [];
+            for (let i = 0; i < boardSquare; i++) if (b[i] === 0) empties.push(i);
+            for (const p of [1, 2]) {
+                for (const w of winPoints(b, p, empties)) set.add(w);
+            }
+            return [...set].filter(i => b[i] === 0);
+        }
+
+        // 单次 NN 前向: 当前玩家视角 (2,H,W), 返回 {logits, value}
+        async function evaluateBoard(b, currentPlayer) {
+            const input = new Float32Array(boardSquare * 2).fill(0);
+            for (let i = 0; i < boardSquare; i++) {
+                if (b[i] === currentPlayer) input[i] = 1;
+                else if (b[i] !== 0) input[i + boardSquare] = 1;
+            }
+            const tensor = new ort.Tensor('float32', input, [1, 2, boardSize, boardSize]);
+            const output = await gameState.model.run({ input: tensor });
+            return {
+                logits: output.policy_logits.data,
+                value: output.value ? output.value.data[0] : 0
+            };
+        }
+
+        // 软战术先验叠加: logits[a] = max(logits[a], max_logit + level)
+        // (对应 mcts.py 的 _apply_tactical_prior, 与快速路径行为一致)
+        function applyTacticalPriorToLogits(logits, prior) {
+            if (!prior || Object.keys(prior).length === 0) return;
+            let maxLogit = -Infinity;
+            for (let i = 0; i < boardSquare; i++) {
+                if (logits[i] > maxLogit) maxLogit = logits[i];
+            }
+            if (maxLogit === -Infinity) return;
+            for (const key of Object.keys(prior)) {
+                const a = Number(key);
+                const v = maxLogit + prior[key];
+                if (logits[a] < v) logits[a] = v;
+            }
+        }
+
+        // AlphaZero 风格 MCTS 搜索 (对应 mcts.py MCTS.search, 推理期无噪声)
+        // 返回最佳动作索引, 被悔棋/重置中断时返回 -1
+        async function mctsSearch(ai, myEpoch) {
+            const b = gameState.board;
+            const validActions = mctsValidActions(b);
+            if (validActions.length <= 1) {
+                return validActions.length === 1 ? validActions[0] : -1;
+            }
+            // 从棋子数推导当前玩家 (与 mcts.py 一致): 黑棋先手, 子数相等→P1
+            const currentPlayer = countStones(b, 1) === countStones(b, 2) ? 1 : 2;
+
+            const root = new MctsNode(0);
+            const rootEval = await evaluateBoard(b, currentPlayer);
+            // 根节点叠加软战术先验 (与 --mcts_human_knowledge 一致)
+            applyTacticalPriorToLogits(rootEval.logits, tacticalPrior(b, currentPlayer));
+            root.expand(rootEval.logits, validActions, currentPlayer);
+
+            const validCache = new Map();    // 棋盘串 → 合法动作列表
+            const tacticsCache = new Map();  // 棋盘串 → 战术先验
+            for (let sim = 0; sim < MCTS_SIMULATIONS; sim++) {
+                if (myEpoch !== aiEpoch || gameState.gameOver) return -1;  // 悔棋/重置中断
+
+                // 1. SELECT: 沿 PUCT 选择到叶节点
+                let node = root;
+                const simBoard = b.slice();
+                const path = [node];
+                while (node.isExpanded && node.children.size > 0) {
+                    const child = node.selectChildPuct(MCTS_C_PUCT);
+                    simBoard[child.action] = node.currentPlayer;
+                    path.push(child);
+                    node = child;
+                }
+                const parent = path.length >= 2 ? path[path.length - 2] : root;
+                const lastAction = node.action;
+
+                // 2. 终局判断: 落子方连五 / 棋盘下满
+                let terminal = false;
+                let terminalValue = 0;
+                if (lastAction >= 0) {
+                    if (makesFiveAt(simBoard, lastAction, simBoard[lastAction])) {
+                        terminal = true;
+                        terminalValue = 1;
+                    } else if (simBoard.every(v => v !== 0)) {
+                        terminal = true;
+                        terminalValue = 0;
+                    }
+                }
+
+                let backupValue;
+                if (terminal) {
+                    // 落子方视角的价值, 回传时取反 (与 mcts.py 一致)
+                    backupValue = -terminalValue;
+                } else {
+                    // 3. EXPAND & EVALUATE: NN 推理 + 扩展叶节点
+                    const leafPlayer = 3 - parent.currentPlayer;
+                    const leafEval = await evaluateBoard(simBoard, leafPlayer);
+                    const boardKey = simBoard.join('');
+                    let prior = tacticsCache.get(boardKey);
+                    if (prior === undefined) {
+                        prior = tacticalPrior(simBoard, leafPlayer, false);
+                        tacticsCache.set(boardKey, prior);
+                    }
+                    applyTacticalPriorToLogits(leafEval.logits, prior);
+                    let leafValid = validCache.get(boardKey);
+                    if (leafValid === undefined) {
+                        leafValid = mctsValidActions(simBoard);
+                        validCache.set(boardKey, leafValid);
+                    }
+                    if (leafValid.length > 0) node.expand(leafEval.logits, leafValid, leafPlayer);
+                    backupValue = leafEval.value;
+                }
+
+                // 4. BACKUP: 价值回传
+                node.backup(backupValue);
+
+                // 5. 提前终止: 某动作访问占比 ≥95% 且已模拟够
+                if (sim >= MCTS_EARLY_STOP_MIN_SIMS && sim % 20 === 0) {
+                    let totalN = 0, bestN = 0;
+                    for (const child of root.children.values()) {
+                        totalN += child.N;
+                        if (child.N > bestN) bestN = child.N;
+                    }
+                    if (totalN > 0 && bestN / totalN >= MCTS_EARLY_STOP_THRESHOLD) break;
+                }
+                // 每 10 次模拟让出主线程, 保证计时器/UI 流畅
+                if (sim % 10 === 9) await new Promise(r => setTimeout(r, 0));
+            }
+
+            // 推理期低温: 直接用根节点访问次数最多的动作 (近似贪心)
+            let bestAction = -1, bestN = -1;
+            for (const [a, child] of root.children) {
+                if (child.N > bestN) { bestN = child.N; bestAction = a; }
+            }
+            return bestAction;
+        }
+
+        // 快速路径: 单次 NN 前向 + 软战术先验 + argmax (原默认推理, 也作为 MCTS 兜底)
+        async function fastMove(ai) {
+            const input = new Float32Array(boardSquare * 2).fill(0);
+            // 模型输入为当前玩家视角: channel0=当前玩家(AI)棋子, channel1=对手(人类)棋子
+            gameState.board.forEach((val, i) => {
+                if (val === ai) input[i] = 1;
+                if (val === gameState.humanPlayer) input[i + boardSquare] = 1;
+            });
+            const tensor = new ort.Tensor('float32', input, [1, 2, boardSize, boardSize]);
+            const output = await gameState.model.run({ input: tensor });
+            const logits = output.policy_logits.data;
+            // 软战术先验: 无强制走法时也对 NN logits 叠加 +10/+8
+            // (与 Python --mcts_human_knowledge 的 _apply_tactical_prior 一致)
+            const prior = tacticalPrior(gameState.board, ai);
+            let maxLogit = -Infinity;
+            for (let i = 0; i < boardSquare; i++) {
+                if (gameState.board[i] === 0 && logits[i] > maxLogit) {
+                    maxLogit = logits[i];
+                }
+            }
+            if (maxLogit !== -Infinity) {
+                for (const key of Object.keys(prior)) {
+                    const a = Number(key);
+                    const v = maxLogit + prior[key];
+                    if (logits[a] < v) logits[a] = v;
+                }
+            }
+            let bestMove = -1, maxVal = -Infinity;
+            for (let i = 0; i < boardSquare; i++) {
+                if (gameState.board[i] === 0 && logits[i] > maxVal) {
+                    maxVal = logits[i];
+                    bestMove = i;
+                }
+            }
+            return bestMove;
+        }
+
+        async function aiLogic() {
+            try {
+                const myEpoch = aiEpoch;
+                let bestMove = -1;
+                const stonesOnBoard = gameState.board.filter(x => x !== 0).length;
+                // AI 先手(执黑)时：棋盘为空，第一步必须落子天元(正中心)
+                if (stonesOnBoard === 0) {
+                    const center = Math.floor(boardSize / 2);
+                    bestMove = center * boardSize + center;
+                } else {
+                    // 1. 强制走法 (连五/堵五/活四双四/活三防守), 优先级最高
+                    const tactical = bestTacticalMove(gameState.board, gameState.aiPlayer);
+                    if (tactical) {
+                        bestMove = tactical.action;
+                        console.log('[战术]', tactical.reason, '→', bestMove);
+                    } else {
+                        // 2. MCTS 搜索 (勾选且已过开局快速期)
+                        const useMcts = document.getElementById('mctsEnabled').checked &&
+                            stonesOnBoard >= MCTS_SKIP_MOVES;
+                        if (useMcts) {
+                            document.getElementById('status').innerText = t('aiMctsThinking');
+                            console.log(`[mcts] 开始搜索 (${MCTS_SIMULATIONS} sims)...`);
+                            bestMove = await mctsSearch(gameState.aiPlayer, myEpoch);
+                            if (myEpoch !== aiEpoch || gameState.gameOver) return;  // 已被悔棋/重置
+                            console.log('[mcts] 完成 →', bestMove);
+                            if (bestMove < 0) bestMove = await fastMove(gameState.aiPlayer);
+                        } else {
+                            // 3. 快速路径: 单次 NN 前向 + 软战术先验
+                            bestMove = await fastMove(gameState.aiPlayer);
+                        }
+                    }
+                }
+                if (myEpoch !== aiEpoch || gameState.gameOver || bestMove < 0) return;
+                placePiece(bestMove, gameState.aiPlayer);
+                if (!checkGameOver(gameState.aiPlayer)) {
+                    document.getElementById('status').innerText = t('yourTurn');
+                    gameState.isAIMoving = false;
+                    startClock('human');
+                    computeHints();
+                }
+            } catch (e) {
+                console.error(e);
+                stopClock();
+                document.getElementById('status').innerText = t('aiEngineError');
+            }
+        }
+
+        function popMove() {
+            const m = gameState.moveHistory.pop();
+            gameState.board[m.index] = 0;
+            // 清除该格子的棋子与标记 (仅含 piece + last-move-cursor)
+            document.getElementById('board').children[m.index + 1].innerHTML = '';
+            const prev = gameState.moveHistory.length
+                ? gameState.moveHistory[gameState.moveHistory.length - 1] : null;
+            gameState.lastMove = prev ? prev.index : -1;
+            return m;
+        }
+
+        function undo() {
+            if (gameState.moveHistory.length === 0) return;
+            // 使进行中的 AI 推理失效并取消未开始的落子
+            aiEpoch++;
+            if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+
+            const popped = popMove();
+            // 若撤销的是 AI 应手, 连玩家的落子一起撤销 (一整轮)
+            if (popped.player === gameState.aiPlayer &&
+                gameState.moveHistory.length > 0 &&
+                gameState.moveHistory[gameState.moveHistory.length - 1].player === gameState.humanPlayer) {
+                popMove();
+            }
+            refreshMoveNumbers();
+
+            gameState.gameOver = false;
+            document.getElementById('resultModal').classList.add('hidden');
+            document.getElementById('status').classList.add('animate-pulse');
+            markLastMove(gameState.lastMove);
+
+            // 悔棋到空棋盘 = 回到初始状态
+            if (gameState.board.every(x => x === 0)) {
+                resetClocks();
+                if (gameState.aiPlayer === 1) {
+                    // AI 先手: 重新触发 AI 开局落天元
+                    gameState.isAIMoving = true;
+                    document.getElementById('status').innerText = t('aiOpening');
+                    startClock('ai');
+                    aiTimer = setTimeout(aiLogic, 1);
+                } else {
+                    gameState.isAIMoving = false;
+                    document.getElementById('status').innerText = t('blackFirst');
+                    startClock('human');
+                    computeHints();
+                }
+                return;
+            }
+
+            // 正常悔棋后轮到玩家落子
+            gameState.isAIMoving = false;
+            document.getElementById('status').innerText =
+                gameState.humanPlayer === 1 ? t('blackFirst') : t('yourTurn');
+            startClock('human');
+            computeHints();
+        }
+
+        function checkGameOver(player) {
+            const isWin = checkWinner(player);
+            const isDraw = !isWin && gameState.board.every(x => x !== 0);
+
+            if (isWin || isDraw) {
+                gameState.gameOver = true;
+                clearHints();
+                stopClock();
+                const isHumanWin = isWin && player === gameState.humanPlayer;
+                document.getElementById('status').innerText = isWin ? (isHumanWin ? t('youWin') : t('aiWins')) : t('draw');
+                document.getElementById('status').classList.remove('animate-pulse');
+
+                setTimeout(() => {
+                    const modal = document.getElementById('resultModal');
+                    const title = document.getElementById('resultTitle');
+                    const msg = document.getElementById('resultMsg');
+                    const icon = document.getElementById('resultIcon');
+
+                    if (isWin) {
+                        icon.innerText = isHumanWin ? '🎉' : '🤖';
+                        title.innerText = isHumanWin ? t('humanWinTitle') : t('aiWinTitle');
+                        msg.innerText = isHumanWin ? t('humanWinMsg') : t('aiWinMsg');
+                    } else {
+                        icon.innerText = '🤝';
+                        title.innerText = t('drawTitle');
+                        msg.innerText = t('drawMsg');
+                    }
+                    modal.classList.remove('hidden');
+                }, 1000);
+                return true;
+            }
+            return false;
+        }
+
+        function checkWinner(p) {
+            const b = gameState.board;
+            const dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
+            for (let i = 0; i < boardSquare; i++) {
+                if (b[i] !== p) continue;
+                const r = Math.floor(i / boardSize), c = i % boardSize;
+                for (const [dr, dc] of dirs) {
+                    let count = 1;
+                    for (let s = 1; s < 5; s++) {
+                        const nr = r + dr * s, nc = c + dc * s;
+                        if (nr >= 0 && nr < boardSize && nc >= 0 && nc < boardSize && b[nr * boardSize + nc] === p) count++;
+                        else break;
+                    }
+                    if (count >= 5) return true;
+                }
+            }
+            return false;
+        }
+
+        // ========= 1. 强制手机端最优配置（放在 init 函数之前） =========
+        // 开启 SIMD 加速（现在 iPhone 12 及以上、所有 Android 新机均支持，能减少内存开销）
+        ort.env.wasm.simd = true;
+        // 强制使用单线程（避免 SharedArrayBuffer 跨域隔离要求）
+        ort.env.wasm.numThreads = 1;
+        ort.env.logLevel = 'verbose';
+
+        // ========= 3. 浏览器能力检测 + 自动选择推理后端 =========
+        // 按官方兼容性表检测：WebGPU(Chrome/Edge) > WebNN(仅Chromium+flag) > WebGL(全浏览器) > WASM(CPU保底)
+        function detectWebGPU() {
+            return typeof navigator !== 'undefined' && !!navigator.gpu;
+        }
+        function detectWebGL() {
+            try {
+                const c = document.createElement('canvas');
+                return !!(c.getContext('webgl2') || c.getContext('webgl'));
+            } catch (e) {
+                return false;
+            }
+        }
+        function detectWebNN() {
+            return typeof navigator !== 'undefined' && !!navigator.ml;
+        }
+
+        // 按浏览器支持程度从快到慢排序；wasm(CPU) 永远保底
+        function getPreferredEPs() {
+            const eps = [];
+            if (detectWebGPU()) eps.push('webgpu');  // Chrome/Edge: Windows/Android/macOS (iOS 无)
+            if (detectWebNN()) eps.push('webnn');   // 仅 Chromium Windows + --enable-features 标志
+            if (detectWebGL()) eps.push('webgl');   // 所有浏览器可用（维护模式）
+            eps.push('wasm');                         // CPU 推理保底，全平台可用
+            return eps;
+        }
+
+        async function loadModelBuffer(
+            modelPath,
+            {
+                attempts = 3,
+                timeout = 6000000,       // 总超时：100分钟
+                idleTimeout = 60000,    // 空闲超时：60秒
+                onProgress = null
+            } = {}
+        ) {
+            const cache = await caches.open("onnx-model-cache-v1");
+
+            // 1. 检查缓存
+            const cached = await cache.match(modelPath);
+
+            if (cached) {
+                // console.log("[onnx] 从缓存加载模型");
+                // debugger
+                buffer = await cached.arrayBuffer()
+                console.log(
+                    "[onnx] 从缓存加载模型:",
+                    `${(buffer.byteLength / 1024).toFixed(2)} KB`,
+                    `${(buffer.byteLength / 1024 / 1024).toFixed(2)} MB`
+                );
+
+                return new Uint8Array(
+                    buffer
+                );
+            }
+
+            let lastErr = null;
+
+            for (let i = 1; i <= attempts; i++) {
+
+                const controller = new AbortController();
+
+                let totalTimer = null;
+                let idleTimer = null;
+
+                let reader = null;
+
+                // 总超时
+                totalTimer = setTimeout(() => {
+                    controller.abort();
+
+                    console.warn("[onnx] 下载总超时");
+                }, timeout);
+
+                // 空闲超时
+                const resetIdleTimer = () => {
+
+                    clearTimeout(idleTimer);
+
+                    idleTimer = setTimeout(() => {
+
+                        const error = new Error(
+                            `网络空闲超时: ${idleTimeout / 1000}秒没有收到数据`
+                        );
+
+                        error.code = "NETWORK_IDLE_TIMEOUT";
+
+                        console.warn("[onnx]", error.message);
+
+                        controller.abort(error);
+
+                        // 主动取消读取
+                        if (reader) {
+                            reader.cancel(error).catch(() => { });
+                        }
+
+                    }, idleTimeout);
+                };
+
+                try {
+
+                    console.log(
+                        `[onnx] 第 ${i}/${attempts} 次下载模型`
+                    );
+
+                    const response = await fetch(modelPath, {
+                        signal: controller.signal,
+                        cache: "no-cache"
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}`);
+                    }
+
+                    if (!response.body) {
+                        throw new Error("浏览器不支持 ReadableStream");
+                    }
+
+                    const total = Number(
+                        response.headers.get("content-length") || 0
+                    );
+
+                    reader = response.body.getReader();
+
+                    const chunks = [];
+
+                    let received = 0;
+
+                    // 开始计算空闲时间
+                    resetIdleTimer();
+
+                    while (true) {
+
+                        const { done, value } = await reader.read();
+
+                        if (done) break;
+
+                        if (value && value.length > 0) {
+
+                            // 收到数据，重置空闲计时器
+                            resetIdleTimer();
+
+                            chunks.push(value);
+
+                            received += value.length;
+
+                            if (onProgress) {
+                                onProgress({
+                                    received,
+                                    total,
+                                    percent: total
+                                        ? received / total * 100
+                                        : 0,
+                                    attempt: i
+                                });
+                            }
+                        }
+                    }
+
+                    // 下载完成，清除空闲计时器
+                    clearTimeout(idleTimer);
+
+                    // 合并模型数据
+                    const modelBytes = new Uint8Array(received);
+
+                    let offset = 0;
+
+                    for (const chunk of chunks) {
+                        modelBytes.set(chunk, offset);
+                        offset += chunk.length;
+                    }
+
+                    // 写入缓存
+                    await cache.put(
+                        modelPath,
+                        new Response(modelBytes.slice(), {
+                            status: 200,
+                            headers: {
+                                "Content-Type": "application/octet-stream",
+                                "Content-Length": String(modelBytes.byteLength)
+                            }
+                        })
+                    );
+
+                    console.log(
+                        "[onnx] 下载完成:",
+                        (received / 1024).toFixed(2),
+                        "KB"
+                    );
+
+                    return modelBytes;
+
+                } catch (err) {
+
+                    lastErr = err;
+
+                    console.warn(
+                        `[onnx] 第 ${i}/${attempts} 次下载失败:`,
+                        err
+                    );
+
+                    // 取消当前请求
+                    controller.abort();
+
+                    if (reader) {
+                        reader.cancel().catch(() => { });
+                    }
+
+                    if (i < attempts) {
+                        await new Promise(resolve =>
+                            setTimeout(resolve, 2000 * i)
+                        );
+                    }
+
+                } finally {
+
+                    clearTimeout(totalTimer);
+                    clearTimeout(idleTimer);
+
+                }
+            }
+
+            throw lastErr;
+        }
+
+        let isLoadSegmentModel = false;
+        let isLoadDetectModel = false;
+
+
+        // 单个后端最多重试 3 次，每次带 30s 超时
+        async function createSessionWithRetry(modelPath, ep, attempts = 3) {
+
+            const modelBytes = await loadModelBuffer(
+                modelPath,
+                {
+                    attempts: 3,
+                    timeout: 6000000,
+                    idleTimeout: 60000,
+
+                    onProgress: ({ received, total, percent }) => {
+
+                        const detail = document.getElementById("loadingDetail");
+
+                        if (detail) {
+                            detail.textContent = total
+                                ? `模型下载中 ${percent.toFixed(1)}%`
+                                : `模型下载中 ${(received / 1024).toFixed(0)} KB`;
+                        }
+                    }
+                }
+            );
+            
+            if (!isLoadSegmentModel){
+                await loadModelBuffer(
+                    'segment.onnx',
+                    {
+                        attempts: 3,
+                        timeout: 6000000,
+                        idleTimeout: 60000,
+
+                        onProgress: ({ received, total, percent }) => {
+
+                            const detail = document.getElementById("loadingDetail");
+
+                            if (detail) {
+                                detail.textContent = total
+                                    ? `视觉模型1下载中 ${percent.toFixed(1)}%`
+                                    : `视觉模型1下载中 ${(received / 1024).toFixed(0)} KB`;
+                            }
+                        }
+                    }
+                );
+                isLoadSegmentModel = true;
+            }
+
+            if (!isLoadDetectModel){
+                await loadModelBuffer(
+                    'detect.onnx',
+                    {
+                        attempts: 3,
+                        timeout: 6000000,
+                        idleTimeout: 60000,
+
+                        onProgress: ({ received, total, percent }) => {
+
+                            const detail = document.getElementById("loadingDetail");
+
+                            if (detail) {
+                                detail.textContent = total
+                                    ? `视觉模型2下载中 ${percent.toFixed(1)}%`
+                                    : `视觉模型2下载中 ${(received / 1024).toFixed(0)} KB`;
+                            }
+                        }
+                    }
+                );
+                isLoadDetectModel = true;
+            }
+
+
+            let lastErr = null;
+            for (let i = 1; i <= attempts; i++) {
+                const detail = document.getElementById('loadingDetail');
+                if (detail) detail.textContent = t('tryingBackend', { ep, attempt: i, attempts });
+                console.log(`[onnx] 第 ${i}/${attempts} 次尝试后端: ${ep}`);
+                // const loadPromise = ort.InferenceSession.create(modelPath, { executionProviders: [ep] });
+                const loadPromise = await ort.InferenceSession.create(
+                    modelBytes,
+                    {
+                        executionProviders: [ep]
+                    }
+                );
+                const timeoutPromise = new Promise((_, reject) =>
+                    setTimeout(() => {
+                        const error = new Error(t('loadTimeout'));
+                        error.code = 'LOAD_TIMEOUT';
+                        reject(error);
+                    }, 30000)
+                );
+                try {
+                    return await Promise.race([loadPromise, timeoutPromise]);
+                } catch (err) {
+                    lastErr = err;
+                    console.warn(`[onnx] 后端 ${ep} 第 ${i}/${attempts} 次失败:`, err.message || err);
+                }
+            }
+            throw lastErr;
+
+
+
+
+            // let lastErr = null;
+            // for (let i = 1; i <= attempts; i++) {
+            //     const detail = document.getElementById('loadingDetail');
+            //     if (detail) detail.textContent = t('tryingBackend', { ep, attempt: i, attempts });
+            //     console.log(`[onnx] 第 ${i}/${attempts} 次尝试后端: ${ep}`);
+            //     const loadPromise = ort.InferenceSession.create(modelPath, { executionProviders: [ep] });
+            //     const timeoutPromise = new Promise((_, reject) =>
+            //         setTimeout(() => {
+            //             const error = new Error(t('loadTimeout'));
+            //             error.code = 'LOAD_TIMEOUT';
+            //             reject(error);
+            //         }, 30000)
+            //     );
+            //     try {
+            //         return await Promise.race([loadPromise, timeoutPromise]);
+            //     } catch (err) {
+            //         lastErr = err;
+            //         console.warn(`[onnx] 后端 ${ep} 第 ${i}/${attempts} 次失败:`, err.message || err);
+            //     }
+            // }
+            // throw lastErr;
+        }
+
+        // ========= 4. 桌面浏览器 file:// 双击打开提示（Chromium / Firefox 区分） =========
+        // 用户双击 index.html 时浏览器禁止本地 fetch 模型，按浏览器区分给出解决方案
+        function detectBrowser() {
+            const ua = navigator.userAgent;
+            if (/Edg\//i.test(ua)) return 'edge';
+            if (/OPR\//i.test(ua) || /Opera/i.test(ua)) return 'opera';
+            if (/Firefox\//i.test(ua)) return 'firefox';
+            if (/Chrome\//i.test(ua)) return 'chrome';
+            return null;
+        }
+        function isMobileUA() {
+            return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+        }
+        function isMacPlatform() {
+            return /Macintosh|Mac OS X|MacIntel/i.test(navigator.platform || navigator.userAgent);
+        }
+        function chromiumLaunchHint() {
+            if (isMobileUA()) return '';          // 移动端无法用命令行参数，跳过
+            const browser = detectBrowser();
+            if (!browser) return '';              // 非 Chromium 内核不提示
+            const names = { chrome: 'Chrome', edge: 'Edge', opera: 'Opera' };
+            const name = names[browser];
+            let cmd;
+            if (browser === 'edge') {
+                cmd = isMacPlatform()
+                    ? `open -a "Microsoft Edge" --args --allow-file-access-from-files`
+                    : `msedge.exe --allow-file-access-from-files`;
+            } else if (browser === 'opera') {
+                cmd = isMacPlatform()
+                    ? `open -a "Opera" --args --allow-file-access-from-files`
+                    : `opera.exe --allow-file-access-from-files`;
+            } else {
+                cmd = isMacPlatform()
+                    ? `open -a "Google Chrome" --args --allow-file-access-from-files`
+                    : `chrome.exe --allow-file-access-from-files`;
+            }
+            return `
+                <hr class="my-3 border-gray-200"/>
+                <p class="font-bold text-gray-700">${t('chromiumDirectOpenTitle')}</p>
+                <p class="text-gray-600">${t('chromiumDirectOpenInstructions', { browser: name })}</p>
+                <code class="block bg-gray-800 text-white p-2 rounded mt-1 break-all">${cmd}</code>
+                <p class="text-gray-500 mt-2">${t('chromiumDirectOpenAlternative')}</p>`;
+        }
+        function firefoxLaunchHint() {
+            return `
+                <hr class="my-3 border-gray-200"/>
+                <p class="font-bold text-gray-700">${t('firefoxDirectOpenTitle')}</p>
+                <p class="text-gray-600">${t('firefoxIntro')}</p>
+                <ol class="list-decimal ml-4 mt-1 space-y-1 text-gray-600">
+                    <li>${t('firefoxStep1')}</li>
+                    <li>${t('firefoxStep2')}</li>
+                    <li>${t('firefoxStep3')}</li>
+                    <li>${t('firefoxStep4')}</li>
+                    <li>${t('firefoxStep5')}</li>
+                    <li>${t('firefoxStep6')}</li>
+                </ol>
+                <p class="text-amber-700 mt-2">${t('firefoxWarning')}</p>`;
+        }
+        function desktopLaunchHint() {
+            if (isMobileUA()) return '';          // 移动端无法用命令行参数 / about:config，跳过
+            const browser = detectBrowser();
+            if (browser === 'firefox') return firefoxLaunchHint();
+            return chromiumLaunchHint();          // chrome / edge / opera 及非 Firefox 一律走 Chromium 提示
+        }
+
+        // ========= 2. 重写 init 函数（自动选后端 + 重试 + CPU 保底） =========
+        async function init() {
+            fitBoardToViewport();
+            drawGrid();
+            initInteractions();
+            drawCoordinates();
+            refreshMoveNumbers();
+
+            // 显示加载状态（但不再永久卡死）
+            const loading = document.getElementById('loading');
+            loading.classList.remove('hidden');
+
+            try {
+                const eps = getPreferredEPs();
+                console.log('[onnx] 候选后端顺序:', eps.join(' -> '));
+
+                let model = null;
+                let usedEP = null;
+                let lastErr = null;
+
+                for (const ep of eps) {
+                    try {
+                        model = await createSessionWithRetry('model_bs15_win5.onnx', ep, 3);
+                        usedEP = ep;
+                        break;
+                    } catch (err) {
+                        lastErr = err;
+                        console.warn(`[onnx] 后端 ${ep} 三次尝试均失败，切换到下一后端`);
+                    }
+                }
+
+                if (!model) {
+                    const error = new Error(t('allBackendsFailed', { error: lastErr && lastErr.message }));
+                    error.code = 'ALL_BACKENDS_FAILED';
+                    throw error;
+                }
+
+                gameState.model = model;
+                console.log(`[onnx] 推理后端已确定: ${usedEP}`);
+
+                const detail = document.getElementById('loadingDetail');
+                if (detail) detail.textContent = '';
+
+                loading.classList.add('hidden');
+                reset();
+
+            } catch (e) {
+                loading.classList.add('hidden');
+                console.error('真实错误原因:', e); // 真实现场打印
+
+                const modal = document.getElementById('resultModal');
+                const title = document.getElementById('resultTitle');
+                const msg = document.getElementById('resultMsg');
+                const icon = document.getElementById('resultIcon');
+                const btn = document.getElementById('btnPlayAgain');
+
+                const mobile = isMobileUA();
+                icon.innerText = mobile ? "📱" : "🛠️";
+                title.innerText = mobile ? t('mobileLoadFailed') : t('engineLoadFailed');
+
+                let errorDetail = e.message || String(e);
+                let suggestion = '';
+
+                // 根据真实错误给出具体建议
+                const lowerError = errorDetail.toLowerCase();
+                if (e.code === 'ALL_BACKENDS_FAILED' || errorDetail.includes('所有推理后端')) {
+                    suggestion = t('suggestionAllBackends');
+                } else if (lowerError.includes('out of memory') || lowerError.includes('memory')) {
+                    suggestion = t('suggestionMemory');
+                } else if (e.code === 'LOAD_TIMEOUT' || errorDetail.includes('超时') || lowerError.includes('timeout') || lowerError.includes('fetch')) {
+                    suggestion = t('suggestionTimeout');
+                } else if (lowerError.includes('webassembly') || lowerError.includes('compile')) {
+                    suggestion = t('suggestionWasm');
+                } else {
+                    suggestion = t('suggestionGeneric');
+                }
+
+                const launchHint = desktopLaunchHint();
+
+                msg.innerHTML = `
+                    <div class="text-left text-xs space-y-2 mt-2">
+                        <p class="text-red-500 font-bold">❌ ${errorDetail}</p>
+                        <p class="text-gray-600">💡 ${suggestion}</p>
+                        <div class="bg-gray-100 p-2 rounded break-all text-[10px] text-gray-500">
+                            ${e.stack || t('noStack')}
+                        </div>
+                        ${mobile ? `<p class="text-gray-400 mt-2">${t('mobileReloadSuggestion')}</p>` : ''}
+                        ${launchHint}
+                    </div>
+                `;
+
+                btn.innerText = t('reload');
+                btn.onclick = () => window.location.reload();
+
+                modal.classList.remove('hidden');
+                document.getElementById('status').innerText = t('engineLoadFailed');
+            }
+        }
+
+        function updateLegend() {
+            if (gameState.humanPlayer === 1) {
+                document.getElementById('labelP1').innerText = t('playerBlack');
+                document.getElementById('labelP2').innerText = t('aiWhite');
+            } else {
+                document.getElementById('labelP1').innerText = t('aiBlack');
+                document.getElementById('labelP2').innerText = t('playerWhite');
+            }
+        }
+
+        function reset(isAuto = true) {
+            aiEpoch++;
+            if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+            clearHints();
+            boardSize = parseInt(document.getElementById('boardSize').value, 10) || 15;
+            boardSquare = boardSize * boardSize;
+            // if (board != null && board.length === boardSquare) {
+            //     gameState.board = board.slice();
+            //     gameState.lastMove = -1;
+
+            //     for (let i = gameState.moveHistory.length - 1; i >= 0; i--) {
+            //         if (gameState.moveHistory[i].index < boardSquare) {
+            //             gameState.lastMove = gameState.moveHistory[i].index;
+            //             break;
+            //         }
+            //     }
+            // } else {
+            gameState.board = Array(boardSquare).fill(0);
+            // }
+            gameState.gameOver = false;
+            gameState.isAIMoving = false;
+            gameState.lastMove = -1;
+            gameState.moveHistory = [];
+            resetClocks();
+
+            const aiFirst = document.getElementById('aiFirst').checked;
+            if (aiFirst) {
+                gameState.humanPlayer = 2;   // 人类执白(后手)
+                gameState.aiPlayer = 1;      // AI 执黑(先手)
+            } else {
+                gameState.humanPlayer = 1;   // 人类执黑(先手)
+                gameState.aiPlayer = 2;      // AI 执白(后手)
+            }
+            updateLegend();
+
+            document.getElementById('resultModal').classList.add('hidden');
+            document.getElementById('status').classList.add('animate-pulse');
+            drawGrid();
+            initInteractions();
+            drawCoordinates();
+
+            if (isAuto){
+                if (aiFirst) {
+                    gameState.isAIMoving = true;
+                    document.getElementById('status').innerText = t('aiOpening');
+                    startClock('ai');
+                    aiTimer = setTimeout(aiLogic, 1);
+                } else {
+                    gameState.isAIMoving = false;
+                    document.getElementById('status').innerText = t('blackFirst');
+                    startClock('human');
+                    computeHints();
+                }
+            }
+            
+        }
+
+        document.getElementById('undo').onclick = undo;
+        document.getElementById('restart').onclick = reset;
+        document.getElementById('btnPlayAgain').onclick = reset;
+        document.getElementById('btnCloseResult').onclick = () => document.getElementById('resultModal').classList.add('hidden');
+        document.getElementById('hintEnabled').onchange = () => {
+            if (document.getElementById('hintEnabled').checked) {
+                computeHints();
+            } else {
+                clearHints();
+            }
+        };
+        document.getElementById('moveOrder').onchange = refreshMoveNumbers;
+
+        // 窗口尺寸变化 (旋转/缩放) 时重新适配棋盘并重新对齐坐标
+        window.addEventListener('resize', () => {
+            fitBoardToViewport();
+            drawCoordinates();
+            refreshMoveNumbers();
+        });
+        const boardArea = document.getElementById('boardArea');
+        if (boardArea && 'ResizeObserver' in window) {
+            let fitFrame = 0;
+            new ResizeObserver(() => {
+                cancelAnimationFrame(fitFrame);
+                fitFrame = requestAnimationFrame(() => {
+                    fitBoardToViewport();
+                    drawCoordinates();
+                    refreshMoveNumbers();
+                });
+            }).observe(boardArea);
+        }
+        window.onload = init;
+    </script>
+
+
+
+    <div class="wrap" style="display: none;">
+        <h1>Service Worker 全站自动缓存</h1>
+        <div class="sub">
+            所有同源 GET 请求第一次访问后自动写入 Cache Storage，之后完全从缓存返回，零网络请求。
+            首次访问 SW 还没接管页面，<b>刷新一次</b>后才开始生效。
+        </div>
+
+        <div class="card">
+            <div class="row">
+                <button id="btnRefresh">刷新缓存状态</button>
+                <button id="btnPersist" class="ghost">申请持久化存储</button>
+                <!-- <button id="btnClear" class="danger">清除全部缓存</button> -->
+                <button id="btnUnreg" class="ghost">注销 SW</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="kv">
+                <span>SW 状态</span><span id="swState">—</span>
+                <span>页面受控</span><span id="controlled">—</span>
+                <span>缓存条目</span><span id="count">—</span>
+                <span>缓存总量</span><span id="size">—</span>
+                <span>存储配额</span><span id="quota">—</span>
+                <span>持久化</span><span id="persisted">—</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <div style="color:#8b93a7;font-size:13px;margin-bottom:4px">缓存明细</div>
+            <div id="list">（暂无）</div>
+        </div>
+
+        <div class="card">
+            <pre id="log"></pre>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            const $ = (s) => document.querySelector(s);
+            const logEl = $('#log');
+            const SW_URL = './sw1.js';
+
+            function log(msg) {
+                const t = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+                logEl.textContent += `[${t}] ${msg}\n`;
+                logEl.scrollTop = logEl.scrollHeight;
+            }
+            function fmt(n) {
+                if (!Number.isFinite(n)) return '—';
+                if (n < 1024) return n + ' B';
+                if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+                if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+                return (n / 1073741824).toFixed(2) + ' GB';
+            }
+
+            /* ============ 1. 注册 Service Worker ============ */
+            let reg = null;
+
+            async function registerSW() {
+                if (!('serviceWorker' in navigator)) {
+                    log('❌ 当前浏览器不支持 Service Worker');
+                    $('#swState').innerHTML = '<span class="badge bad">不支持</span>';
+                    return;
+                }
+
+                // 注意：file:// 打开时注册会直接抛错
+                if (location.protocol === 'file:') {
+                    log('❌ 请通过 http:// 或 https:// 访问（不能双击 file:// 打开）');
+                    $('#swState').innerHTML = '<span class="badge bad">协议不支持</span>';
+                    return;
+                }
+
+                try {
+                    reg = await navigator.serviceWorker.register(SW_URL);
+                    log('✅ SW 注册成功，scope = ' + reg.scope);
+
+                    // 已有 SW 在控制本页面 → 说明这不是首次访问
+                    if (navigator.serviceWorker.controller) {
+                        log('✅ 页面已受 SW 控制，所有请求都会走缓存优先');
+                    } else {
+                        log('ℹ️ 首次访问：SW 已安装但尚未接管页面，请刷新一次');
+                    }
+
+                    // 监听新版本
+                    reg.addEventListener('updatefound', () => {
+                        const nw = reg.installing;
+                        if (!nw) return;
+                        nw.addEventListener('statechange', () => {
+                            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+                                log('🔔 检测到 SW 新版本，刷新页面后生效');
+                            }
+                        });
+                    });
+                } catch (e) {
+                    log('❌ SW 注册失败：' + e.message);
+                    $('#swState').innerHTML = '<span class="badge bad">注册失败</span>';
+                }
+            }
+
+            /* ============ 2. 刷新状态面板 ============ */
+            async function refreshStatus() {
+                // SW 状态
+                if (!reg) {
+                    $('#swState').textContent = '—';
+                } else {
+                    const w = reg.installing ? 'installing' : reg.waiting ? 'waiting' : reg.active ? 'active' : '—';
+                    $('#swState').innerHTML = w === 'active'
+                        ? '<span class="badge ok">active</span>'
+                        : `<span class="badge warn">${w}</span>`;
+                }
+
+                // 页面是否受控
+                const controlled = !!navigator.serviceWorker.controller;
+                $('#controlled').innerHTML = controlled
+                    ? '<span class="badge ok">是</span>'
+                    : '<span class="badge warn">否（请刷新一次）</span>';
+
+                // 遍历所有缓存
+                const cacheNames = await caches.keys();
+                let totalBytes = 0;
+                let items = [];
+
+                for (const name of cacheNames) {
+                    const cache = await caches.open(name);
+                    const keys = await cache.keys();
+                    for (const req of keys) {
+                        const res = await cache.match(req);
+                        if (!res) continue;
+                        // 响应头里的 content-length 优先；没有就读 body 长度
+                        let size = parseInt(res.headers.get('content-length') || '0', 10);
+                        if (!size) {
+                            try { size = (await res.clone().arrayBuffer()).byteLength; } catch { }
+                        }
+                        totalBytes += size;
+                        items.push({ url: req.url, size, cache: name });
+                    }
+                }
+
+                $('#count').textContent = items.length + ' 条（' + cacheNames.length + ' 个缓存空间）';
+                $('#size').textContent = fmt(totalBytes);
+
+                // 渲染明细
+                const listEl = $('#list');
+                if (items.length === 0) {
+                    listEl.textContent = '（暂无缓存）';
+                } else {
+                    listEl.innerHTML = items
+                        .sort((a, b) => b.size - a.size)
+                        .map((it) => {
+                            // 短 URL：只显示 pathname
+                            let short = it.url;
+                            try { short = new URL(it.url).pathname; } catch { }
+                            return `<div class="item">
+                <span class="u" title="${it.url}">${short}</span>
+                <span class="s">${fmt(it.size)}</span>
+            </div>`;
+                        })
+                        .join('');
+                }
+
+                // 配额
+                if (navigator.storage?.estimate) {
+                    const { usage = 0, quota = 0 } = await navigator.storage.estimate();
+                    const pct = quota ? (usage / quota) * 100 : 0;
+                    $('#quota').textContent = `${fmt(usage)} / ${fmt(quota)}（${pct.toFixed(2)}%）`;
+                }
+
+                // 持久化
+                if (navigator.storage?.persisted) {
+                    const p = await navigator.storage.persisted();
+                    $('#persisted').innerHTML = p
+                        ? '<span class="badge ok">是</span>'
+                        : '<span class="badge warn">否</span>';
+                }
+            }
+
+            /* ============ 3. 按钮事件 ============ */
+            $('#btnRefresh').addEventListener('click', async () => {
+                log('🔄 刷新状态…');
+                await refreshStatus();
+            });
+
+            $('#btnPersist').addEventListener('click', async () => {
+                if (!navigator.storage?.persist) {
+                    log('❌ 浏览器不支持 storage.persist()');
+                    return;
+                }
+                const ok = await navigator.storage.persist();
+                log(ok ? '✅ 已获得持久化存储权限' : '⚠️ 浏览器拒绝持久化（缓存仍可用，但可能被清理）');
+                await refreshStatus();
+            });
+
+            $('#btnClear').addEventListener('click', async () => {
+                let keys = await caches.keys();
+                if (keys.length === 0) {
+                    log('ℹ️ 当前没有缓存');
+                    return;
+                }
+                if (!confirm(`确定清除全部 ${keys.length} 个缓存空间？清除后所有资源将重新请求。`)) return;
+
+                await Promise.all(keys.map((k) => caches.delete(k)));
+                log(`🧹 已清除 ${keys.length} 个缓存空间`);
+
+                if (reg){
+                    await reg.unregister();
+                    log('🗑️ SW 已注销，刷新页面后生效');
+                    reg = null;
+                }
+                await refreshStatus();
+                // location.reload();
+                // try {
+                //     // 1. 注销所有 SW
+                //     const registrations = await navigator.serviceWorker.getRegistrations();
+
+                //     // await Promise.all(
+                //     //     registrations.map(reg => reg.unregister())
+                //     // );
+
+                //     await Promise.all(
+                //         registrations.map(async (registration) => {
+                //             // 1. 停止当前 Worker
+                //             registration.active?.postMessage({
+                //                 type: 'CLEAR_CACHE'
+                //             });
+
+                //             registration.active?.postMessage({
+                //                 type: 'STOP'
+                //             });
+
+                //             // 2. 注销 Service Worker
+                //             await registration.unregister();
+                //         })
+                //     );
+
+                // } catch (error) {
+                //     console.error(error);
+                // }
+
+                
+                // keys = await caches.keys();
+                // await Promise.all(
+                //     keys.map(key => caches.delete(key))
+                // );
+                // await refreshStatus();
+                // setTimeout(() => {
+                //     // 3. 刷新页面
+                //     location.reload();
+                // }, 1000);
+                
+
+
+
+            });
+
+            $('#btnUnreg').addEventListener('click', async () => {
+                if (!reg) { log('ℹ️ 没有已注册的 SW'); return; }
+                if (!confirm('注销 SW 后，所有请求将恢复走网络。确定吗？')) return;
+                await reg.unregister();
+                log('🗑️ SW 已注销，刷新页面后生效');
+                reg = null;
+                await refreshStatus();
+            });
+
+            /* ============ 启动 ============ */
+            (async function init() {
+                log('🚀 初始化…');
+                await registerSW();
+                await refreshStatus();
+            })();
+        })();
+    </script>
+
+     <script type="module">
+
+        import { YOLO, annotate } from "@ultralytics/yolo";
+        import cvModule from "https://esm.sh/@techstark/opencv-js@5.0.0-release.1";
+        const cv = await cvModule;
+
+        let model = null;
+        let detectModel = null;
+
+        let imageFile = null;
+
+        // const logElement = document.getElementById("log");
+
+        function log(message) {
+            // logElement.textContent +=
+            //     `[${new Date().toLocaleTimeString()}] ${message}\n`;
+            console.log(`[${new Date().toLocaleTimeString()}] ${message}\n`);
+        }
+
+        function transformPoints(points, M) {
+            // 转换成 OpenCV Mat
+            const pointMat = cv.matFromArray(
+                points.length,
+                1,
+                cv.CV_32FC2,
+                points.flat()
+            );
+
+            const transformed = new cv.Mat();
+
+            // 透视坐标变换
+            cv.perspectiveTransform(
+                pointMat,
+                transformed,
+                M
+            );
+
+            // 转换成普通 JS 二维数组
+            const result = [];
+
+            for (let i = 0; i < transformed.rows; i++) {
+
+                result.push([
+                    transformed.data32F[i * 2],
+                    transformed.data32F[i * 2 + 1]
+                ]);
+            }
+
+            // 释放 WASM 内存
+            pointMat.delete();
+            transformed.delete();
+
+            return result;
+        }
+
+
+        function showConvertImage(
+            image,
+            leftUpPoint,
+            rightUpPoint,
+            rightDownPoint,
+            leftDownPoint, width = 600, height = 600
+        ) {
+
+            // 原始图像四个角点
+            const src = cv.matFromArray(
+                4, 1, cv.CV_32FC2,
+                [
+                    ...leftUpPoint,
+                    ...rightUpPoint,
+                    ...rightDownPoint,
+                    ...leftDownPoint
+                ]
+            );
+
+            // 目标图像四个角点
+            const dst = cv.matFromArray(
+                4, 1, cv.CV_32FC2,
+                [
+                    0, 0,
+                    width, 0,
+                    width, height,
+                    0, height
+                ]
+            );
+
+            // 计算透视变换矩阵
+            const M = cv.getPerspectiveTransform(src, dst);
+
+            // 执行透视变换
+            const result = new cv.Mat();
+
+            cv.warpPerspective(
+                image,
+                result,
+                M,
+                new cv.Size(width, height)
+            );
+
+            // 释放临时内存
+            src.delete();
+            dst.delete();
+            // M.delete();
+
+            return {result, M};
+        }
+
+        // 加载模型
+        async function loadModel() {
+
+            try {
+
+                log("开始加载 segment.onnx...");
+
+                const start = performance.now();
+
+                model = await YOLO.load("./segment.onnx");
+
+                log(`模型加载成功，耗时 ${(performance.now() - start).toFixed(2)} ms`);
+
+                log(`运行设备: ${model.device}`);
+
+
+                log("开始加载 detect.onnx...");
+
+                const detectStart = performance.now();
+
+                detectModel = await YOLO.load("./detect.onnx");
+
+                log(`模型加载成功，耗时 ${(performance.now() - detectStart).toFixed(2)} ms`);
+
+                log(`运行设备: ${detectModel.device}`);
+
+
+            } catch (error) {
+
+                log("模型加载失败: " + error.message);
+
+                console.error(error);
+            }
+        };
+
+        function getMaskContours(cv, results) {
+
+            const width = results.width;
+            const height = results.height;
+            const rgba = results.masks;
+
+            // 1. RGBA -> 单通道二值图
+            const binary = new Uint8Array(width * height);
+
+            for (let i = 0, j = 3; i < binary.length; i++, j += 4) {
+                binary[i] = rgba[j] > 0 ? 255 : 0;
+            }
+
+            // 2. 转换成 OpenCV Mat
+            const mask = cv.matFromArray(
+                height,
+                width,
+                cv.CV_8UC1,
+                binary
+            );
+
+            // 3. 提取外轮廓
+            const contours = new cv.MatVector();
+            const hierarchy = new cv.Mat();
+
+            try {
+
+                cv.findContours(
+                    mask,
+                    contours,
+                    hierarchy,
+                    cv.RETR_EXTERNAL,
+                    cv.CHAIN_APPROX_SIMPLE
+                );
+
+                // 4. 获取轮廓坐标
+                const output = [];
+
+                for (let i = 0; i < contours.size(); i++) {
+
+                    const contour = contours.get(i);
+
+                    const points = new Int32Array(
+                        contour.data32S
+                    );
+                    if (points.length / 2 > 4) {
+                        output.push({
+                            area: cv.contourArea(contour),
+                            points: Array.from(
+                                { length: points.length / 2 },
+                                (_, j) => [
+                                    points[j * 2],
+                                    points[j * 2 + 1]
+                                ]
+                            )
+                        });
+                    }
+
+                    contour.delete();
+                }
+
+                // 按面积从大到小排序
+                output.sort((a, b) => b.area - a.area);
+
+                return output;
+
+            } finally {
+
+                mask.delete();
+                contours.delete();
+                hierarchy.delete();
+
+            }
+        }
+
+        function showMask(masks, width, height, canvasId = "maskCanvas") {
+            const canvas = document.getElementById(canvasId);
+
+            canvas.width = width;
+            canvas.height = height;
+
+            const ctx = canvas.getContext("2d");
+
+            const imageData = new ImageData(
+                new Uint8ClampedArray(masks),
+                width,
+                height
+            );
+
+            ctx.putImageData(imageData, 0, 0);
+        }
+
+        function showContours(image, contours, canvasId = "contourCanvas") {
+
+            const canvas = document.getElementById(canvasId);
+
+            const width = image.width;
+            const height = image.height;
+
+            canvas.width = width;
+            canvas.height = height;
+
+            const ctx = canvas.getContext("2d");
+
+            // 1. 绘制原始图片
+            ctx.drawImage(image, 0, 0, width, height);
+
+            // 2. 绘制轮廓
+            ctx.strokeStyle = "red";
+            ctx.lineWidth = 2;
+
+            for (const item of contours) {
+
+                const points = item.points;
+
+                if (points.length < 2) continue;
+
+                ctx.beginPath();
+
+                ctx.moveTo(points[0][0], points[0][1]);
+
+                for (let i = 1; i < points.length; i++) {
+                    ctx.lineTo(points[i][0], points[i][1]);
+                }
+
+                ctx.closePath();
+                ctx.stroke();
+            }
+
+        }
+
+        function getDistance(a, b) {
+            return Math.hypot(b.x - a.x, b.y - a.y);
+        }
+
+        //带方向 在 ab 顺时针侧为正 逆时针侧为负
+        function getNearPointDistanceWithDirection(point, a, b) {
+            const abX = b.x - a.x;
+            const abY = b.y - a.y;
+
+            const apX = point.x - a.x;
+            const apY = point.y - a.y;
+
+            // 二维向量叉积
+            const cross = abX * apY - abY * apX;
+
+            // 带方向的垂直距离
+            return cross / Math.hypot(abX, abY);
+        }
+
+        function getNearPointDistance(point, a, b) {
+            return Math.abs(
+                (b.x - a.x) * (a.y - point.y) -
+                (a.x - point.x) * (b.y - a.y)
+            ) / Math.hypot(b.x - a.x, b.y - a.y);
+        }
+
+        function getFourPoints(points) {
+
+            if (!points || points.length < 4) {
+                throw new Error("至少需要4个点");
+            }
+
+            // 1. 找到距离最远的两个点 p1、p3
+            let maxDist2 = -1;
+            let index1 = 0;
+            let index3 = 0;
+
+            for (let i = 0; i < points.length; i++) {
+
+                for (let j = i + 1; j < points.length; j++) {
+
+                    const dx = points[j][0] - points[i][0];
+                    const dy = points[j][1] - points[i][1];
+
+                    const dist2 = dx * dx + dy * dy;
+
+                    if (dist2 > maxDist2) {
+                        maxDist2 = dist2;
+                        index1 = i;
+                        index3 = j;
+                    }
+                }
+            }
+
+            const p1 = points[index1];
+            const p3 = points[index3];
+
+            // 2. 计算点到直线 p1-p3 的有符号叉积
+            const lineX = p3[0] - p1[0];
+            const lineY = p3[1] - p1[1];
+
+            let maxCross = -Infinity;
+            let minCross = Infinity;
+
+            let index2 = -1;
+            let index4 = -1;
+
+            for (let i = 0; i < points.length; i++) {
+
+                const dx = points[i][0] - p1[0];
+                const dy = points[i][1] - p1[1];
+
+                const cross = lineX * dy - lineY * dx;
+
+                if (cross > maxCross) {
+                    maxCross = cross;
+                    index2 = i;
+                }
+
+                if (cross < minCross) {
+                    minCross = cross;
+                    index4 = i;
+                }
+            }
+
+            const p2 = points[index2];
+            const p4 = points[index4];
+
+            // 3. 组成四边形
+            const result = [
+                [...p1],
+                [...p2],
+                [...p3],
+                [...p4]
+            ];
+
+            // 4. 判断顺时针
+            let area2 = 0;
+
+            for (let i = 0; i < 4; i++) {
+
+                const next = (i + 1) % 4;
+
+                area2 +=
+                    result[i][0] * result[next][1] -
+                    result[i][1] * result[next][0];
+            }
+
+            // 正数为顺时针（图像坐标系）
+            if (area2 < 0) {
+                [result[1], result[3]] = [
+                    result[3],
+                    result[1]
+                ];
+            }
+
+
+            let startIndex = 0;
+            let minValue = Infinity;
+
+            for (let i = 0; i < result.length; i++) {
+                const value = result[i][0] + result[i][1];
+
+                if (value < minValue) {
+                    minValue = value;
+                    startIndex = i;
+                }
+            }
+
+            // 6. 循环移位，类似 np.roll(box, -start_index, axis=0)
+            const sortedResult = [
+                ...result.slice(startIndex),
+                ...result.slice(0, startIndex)
+            ];
+
+            return sortedResult;
+        }
+
+        // 执行推理
+        async function predict() {
+
+            try {
+                if (!model) {
+                    // log("请先加载segment模型");
+                    // return;
+                    await loadModel();
+                }
+                if (!detectModel) {
+                    log("请先加载detect模型");
+                    return;
+                }
+
+                if (!imageFile) {
+                    // log("请先选择图片");
+                    // return;
+                    imageFile = document.getElementById("preview");
+                }
+                
+                if (!imageFile.complete || imageFile.naturalWidth === 0) {
+                    await new Promise((resolve, reject) => {
+                        imageFile.onload = resolve;
+                        imageFile.onerror = reject;
+                    });
+                }
+
+                log("开始推理...");
+
+                const start = performance.now();
+
+                const results = await model.predict(imageFile, {
+                    conf: 0.4,
+                    iou: 0.5,
+                    classes: [0]
+                });
+
+                const inside_results = await model.predict(imageFile, {
+                    conf: 0.4,
+                    iou: 0.5,
+                    classes: [1]
+                });
+
+                // console.log("OpenCV start");
+                // debugger
+                // console.log("OpenCV:", cv);
+                const contours = getMaskContours(cv, results);
+                const inside_contours = getMaskContours(cv, inside_results);
+
+                // console.log("segment Mask 轮廓点:", contours);
+                
+                const features = contours.map(item => ({
+                    area: item.area,
+                    points: getFourPoints(item.points)
+                }));
+
+                const inside_features = inside_contours.map(item => ({
+                    area: item.area,
+                    points: getFourPoints(item.points)
+                }));
+
+                // debugger
+                // console.log("features: ",features);
+                // debugger
+                const bitmap = await createImageBitmap(imageFile);
+                const tempCanvas = document.createElement("canvas");
+                tempCanvas.width = bitmap.width;
+                tempCanvas.height = bitmap.height;
+
+                // 绘制图片
+                const ctx = tempCanvas.getContext("2d");
+                ctx.drawImage(bitmap, 0, 0);
+
+                // 获取 ImageData
+                const imageData = ctx.getImageData(
+                    0, 0,
+                    bitmap.width,
+                    bitmap.height
+                );
+
+                const convertSourceImage = cv.matFromImageData(imageData)
+                const convertImageWidth = 640
+                const convertImageHeight = 640
+
+                if(features.length == 0 || inside_features.length == 0){
+                    alert("未检测到棋盘，请确保棋盘完整且清晰");
+                    return null;
+                }
+                
+                const {result, M} = showConvertImage(
+                    convertSourceImage,
+                    features[0].points[0],
+                    features[0].points[1],
+                    features[0].points[2],
+                    features[0].points[3],
+                    convertImageWidth,
+                    convertImageHeight
+                );
+
+                // cv.imshow("originalCanvas", result);
+                const resultCanvas = document.createElement("canvas");
+                cv.imshow(resultCanvas, result);
+
+                // const detectResults = await detectModel.predict(imageFile, {
+                //     conf: 0.25,
+                //     iou: 0.5,
+                //     classes: [0, 1]
+                // });
+                const detectResults = await detectModel.predict(resultCanvas, {
+                    conf: 0.4,
+                    iou: 0.5,
+                    classes: [0, 1]
+                });
+                // debugger
+                // detectResults.boxes.forEach((box, index) => {
+                //     log(
+                //         `目标 ${index}: 类别=${box.name}, ` +
+                //         `置信度=${box.conf.toFixed(4)}, ` +
+                //         `坐标=[${box.x1}, ${box.y1}, ${box.x2}, ${box.y2}]`
+                //     );
+                // });
+                const centers = detectResults.boxes.map(box => ({
+                    x: (box.x1 + box.x2) / 2,
+                    y: (box.y1 + box.y2) / 2,
+                    cls: box.cls,
+                    conf: box.conf
+                }));
+
+                // console.log("检测所有1:", centers);
+                const featurePoints = []
+                let clsIndex = 2
+                inside_features[0].points.forEach(featurePoint => {
+                    const transformed = transformPoints([[featurePoint[0], featurePoint[1]]], M);
+                    featurePoints.push({
+                        x: transformed[0][0],
+                        y: transformed[0][1],
+                        cls: clsIndex,
+                        conf: 1.0
+                    });
+                    clsIndex = clsIndex + 1
+                });
+                // console.log("特征点:", featurePoints);
+
+                const widthSingleLen = getDistance(featurePoints[0], featurePoints[1]) / (window.boardSize - 1);
+                const heightSingleLen = getDistance(featurePoints[0], featurePoints[3]) / (window.boardSize - 1);
+
+                // const widthSingleLen = getDistance(featurePoints[0], featurePoints[1]) / 15;
+                // const heightSingleLen = getDistance(featurePoints[0], featurePoints[3]) / 15;
+
+
+                centers.forEach(point => {
+                    const x = Math.round(point.x);
+                    const y = Math.round(point.y);
+                    const cls =  point.cls;
+                    cv.circle(
+                        result,
+                        new cv.Point(x, y),
+                        5,
+                        new cv.Scalar(0, 0, 255, 255),
+                        -1
+                    );
+
+                    cv.putText(
+                        result,
+                        String(cls),
+                        new cv.Point(x, y),
+                        cv.FONT_HERSHEY_SIMPLEX,
+                        0.5,
+                        new cv.Scalar(0, 255, 0, 255),
+                        1,
+                        cv.LINE_AA
+                    );
+                });
+
+                featurePoints.forEach(point => {
+                    const x = Math.round(point.x);
+                    const y = Math.round(point.y);
+                    const cls =  point.cls;
+                    cv.circle(
+                        result,
+                        new cv.Point(x, y),
+                        5,
+                        new cv.Scalar(0, 0, 255, 255),
+                        -1
+                    );
+
+                    cv.putText(
+                        result,
+                        String(cls),
+                        new cv.Point(x, y),
+                        cv.FONT_HERSHEY_SIMPLEX,
+                        0.5,
+                        new cv.Scalar(0, 255, 0, 255),
+                        1,
+                        cv.LINE_AA
+                    );
+                });
+
+                // 显示绘制后的图片
+                // cv.imshow("resultCanvas", result);
+
+                const board = Array.from({ length: window.boardSize }, () => Array(window.boardSize).fill(0));
+                let currentX = 0;
+                let currentY = 0;
+                centers.forEach(point => {
+                    // const x = Math.round(point.x);
+                    // const y = Math.round(point.y);
+                    currentX = Math.round(getNearPointDistanceWithDirection(point, featurePoints[3], featurePoints[0]) / widthSingleLen);
+                    currentY = Math.round(getNearPointDistanceWithDirection(point, featurePoints[0], featurePoints[1]) / heightSingleLen);
+                    if (currentX >= 0 && currentX < window.boardSize && currentY >= 0 && currentY < window.boardSize) {
+                        board[currentY][currentX] = point.cls + 1;
+                    }
+                });
+                console.log("board:", board);
+                const boardFlat = board.flat();
+                // debugger
+                return boardFlat;
+
+                // // imageFile 转换成 Image
+                // const image = new Image();
+                // image.src = URL.createObjectURL(imageFile);
+                // await image.decode();
+
+                // // 原图 + 轮廓
+                // showContours(image, features, "contourCanvas");
+                // URL.revokeObjectURL(image.src);
+
+
+                // log(`推理完成，耗时 ${(performance.now() - start).toFixed(2)} ms`);
+
+                // // 输出检测框
+                // log(`检测目标数量: ${results.boxes.length}`);
+
+                // console.log("完整预测结果:", results);
+                // // debugger
+                // // results.instances.forEach(item => {
+                // //     const points = item.points;
+                // //     const conf = item.conf;
+                // //     const cls = item.cls;
+
+                // // });
+
+
+
+                // results.boxes.forEach((box, index) => {
+                //     log(
+                //         `目标 ${index}: 类别=${box.name}, ` +
+                //         `置信度=${box.conf.toFixed(4)}, ` +
+                //         `坐标=[${box.x1}, ${box.y1}, ${box.x2}, ${box.y2}]`
+                //     );
+                // });
+
+                // // 绘制检测结果及分割 Mask
+                // const canvas = document.getElementById("canvas");
+
+                // await annotate(canvas, imageFile, results);
+
+                // log("绘制完成");
+
+                
+                // showMask(
+                //     results.masks,
+                //     results.width,
+                //     results.height
+                // );
+
+            } catch (error) {
+
+                log("推理失败: " + error.message);
+
+                console.error(error);
+            }
+        };
+        window.predict = predict;
+    </script>
+
+
+</body>
+
+</html>
