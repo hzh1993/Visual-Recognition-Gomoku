@@ -8,9 +8,9 @@
 
 ## Web Demo
 
-[演示网址](https://hzh1993.github.com/Visual-Recognition-Gomoku/webdemo/)
+[演示网址](https://hzh1993.github.io/Visual-Recognition-Gomoku/webdemo/)
 
-[![Demo](webdemo/demo.png)](https://hzh1993.github.com/Visual-Recognition-Gomoku/webdemo/)
+[![Demo](webdemo/demo.png)](https://hzh1993.github.io/Visual-Recognition-Gomoku/webdemo/)
 
 点击显示/隐藏按钮, 可以切换显示
 
